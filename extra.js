@@ -285,6 +285,8 @@ function renderSet() {
     <div class="sec sec-fl"><span>🌼 分類</span>${FLOWERS(5, 26)}</div>
     <div class="list"><button class="lrow" id="set-inc"><span class="ci" style="background:#DCEBDA">💰</span><span class="lv big">收入分類<small>${n('income')} 個</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-exp"><span class="ci" style="background:#F6E3D6">🍴</span><span class="lv big">支出分類<small>${n('expense')} 個</small></span><span class="chev">›</span></button></div>
+    <div class="sec">小島</div>
+    <div class="list"><button class="lrow" id="set-isle"><span class="ci" style="background:#DFEEDD">🏝️</span><span class="lv big">動態小島<small>${isleText()}</small></span><span class="chev">›</span></button></div>
     <div class="sec">專案・預算・借還款</div>
     <div class="list"><button class="lrow" id="set-proj"><span class="ci">📁</span><span class="lv big">專案與預算<small>${PROJS().length} 個專案・日常開銷、旅遊、裝潢…</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-plan"><span class="ci">🌟</span><span class="lv big">預算與儲蓄計劃<small>日常開銷預算、夢想儲蓄、緊急備用金</small></span><span class="chev">›</span></button>
@@ -302,6 +304,7 @@ function renderSet() {
   $('#set-plan').onclick = () => openPlan(() => { closeSheet(); renderSet(); });
   $('#set-bk').onclick = () => openBackup(() => { closeSheet(); renderSet(); });
   $('#set-shop').onclick = () => manageStores();
+  $('#set-isle').onclick = () => pickIsle(() => { closeSheet(); renderSet(); });
   $('#set-proj').onclick = () => manageProjects(() => { closeSheet(); renderSet(); });
   $('#set-debt').onclick = () => openDebts(() => { closeSheet(); renderSet(); });
   $('#set-ai').onclick = () => editAI(() => { closeSheet(); renderSet(); });
@@ -1571,7 +1574,8 @@ function statFxCard() {
 // ====================================================================
 // v3.2（2026-11-29，Ben）預算與儲蓄計劃、帳戶頁儀表（可支配餘額、資產負債概覽）、資產（房子、車子）＋貸款自動扣款
 //  db.plan = { dailyOn, dailyLimit, goal: { amt, acct }, emg: { mode: pct|amt, pct, amt, acct } }
-//  db.assets = [{ id, kind: house|car|other|none, name, value, loans: [{ id, kind, amount, rate, pay, acct, day, start, posted }] }]
+//  db.assets = [{ id, kind: house|car|other|none, name, value, loans: [{ id, kind, amount, rate, pay, terms, acct, day, start, posted }] }]
+//  v3.3：terms＝共幾期（有填就只排這麼多期，最後一期把剩下的還清）
 //  貸款：每個月扣款日自動記一筆支出（x.loan、x.lk＝第幾期）；l.posted＝已經記到第幾期（刪掉的那筆不會再補）
 // ====================================================================
 const PLAN = () => { const P = db.plan || (db.plan = {}); P.goal = P.goal || { amt: '', acct: '' }; P.emg = P.emg || { mode: 'pct', pct: 0, amt: '', acct: '' }; return P; };
@@ -1590,9 +1594,10 @@ const loanDue = (l, k) => { const d = parseYmd(l.start), t = new Date(d.getFullY
 function loanSched(l) {                       // 每一期：扣款日、金額、利息、本金、剩下多少（本息平均攤還）
   const out = []; let bal = +l.amount || 0; const r = (+l.rate || 0) / 1200, pay = +l.pay || 0;
   if (!l.start || !(pay > 0)) return out;
-  for (let k = 0; bal > 0.005 && k < 720; k++) {
+  const n = Math.round(+l.terms || 0);
+  for (let k = 0; bal > 0.005 && k < 720 && !(n && out.length >= n); k++) {
     const due = loanDue(l, k); if (due < l.start) continue;
-    const int = r2(bal * r); let pr = r2(pay - int); if (pr <= 0) break; if (pr > bal) pr = bal;
+    const int = r2(bal * r); let pr = r2(pay - int); if (pr <= 0) break; if (pr > bal || (n && out.length === n - 1)) pr = bal;
     bal = r2(bal - pr); out.push({ due, amt: r2(pr + int), int, pr, bal });
   }
   return out;
@@ -1630,10 +1635,13 @@ function dashCards() {
   return `<div class="card dash"><div class="dash-h"><b>${dashMon ? '上月' : '本月'}可支配餘額</b><span class="dseg"><button class="hx${dashMon ? '' : ' on'}" data-hx="m0">本月</button><button class="hx${dashMon ? ' on' : ''}" data-hx="m1">上月</button></span></div>
     <div class="dash-row"><div><b class="dbig ${v.left < 0 ? 'neg' : 'pos'}">${money(v.left)}</b>${v.left < 0 ? '<em class="dtag">透支</em>' : ''}</div>
       <div class="r"><small>收入</small><b class="pos">${money(v.inc)}</b><small>支出 ${money(v.out)}${v.emg ? `・備用金 ${money(v.emg)}` : ''}</small></div></div>
-    ${+g.amt ? `<button class="hx dgoal" data-hx="plan"><span>🌟 夢想儲蓄 ${money(gh)} / ${money(+g.amt)}</span><span class="bar"><i style="width:${gp}%"></i></span></button>` : ''}</div>
-    <div class="card dash"><div class="dash-h"><b>資產負債概覽</b><button class="txt strong hx" data-hx="assets">查看詳情 ›</button></div>
-      <div class="nw"><small>📈 淨資產</small><b class="${b.net < 0 ? 'neg' : 'pos'}">${money(b.net)}</b></div>
-      <div class="nw2"><div class="as"><small>總資產</small><b>${money(b.as)}</b></div><div class="li"><small>總負債</small><b>${money(b.li)}</b></div></div></div>`;
+    ${+g.amt ? `<button class="hx dgoal" data-hx="plan"><span>🌟 夢想儲蓄 ${money(gh)} / ${money(+g.amt)}</span><span class="bar"><i style="width:${gp}%"></i></span></button>` : ''}</div>`;
+}
+function dashBS() {                           // v3.3 資產負債概覽（放在小島下面）；隱藏金額時顯示小豬
+  const b = balanceSheet(), H = isleOf().hide;
+  return `<div class="card dash"><div class="dash-h"><b>資產負債概覽</b><button class="txt strong hx" data-hx="assets">查看詳情 ›</button></div>
+      <div class="nw"><small>📈 淨資產</small><b class="${b.net < 0 ? 'neg' : 'pos'}">${H ? pigs(7) : money(b.net)}</b></div>
+      <div class="nw2"><div class="as"><small>總資產</small><b>${H ? pigs(5) : money(b.as)}</b></div><div class="li"><small>總負債</small><b>${H ? pigs(3) : money(b.li)}</b></div></div></div>`;
 }
 function dashClick(b) {
   const k = b.dataset.hx;
@@ -1701,7 +1709,7 @@ function editAsset(a, back) {
       <label>名字</label><input id="ae-name" value="${esc(v.name)}" placeholder="${{ house: '例如：家、投資房', car: '例如：Toyota', other: '例如：黃金', none: '例如：銀行信貸' }[v.kind]}">
       ${v.kind === 'none' ? '' : `<label>現在大概值多少（${CUR.sym}）</label><input id="ae-val" type="number" ${amtAttrs()} value="${v.value || ''}">`}
       <div class="sec acc-sec"><span>貸款</span><button class="txt strong" id="ae-loan" type="button">＋ 新增貸款</button></div>
-      ${(v.loans || []).map((l, n) => { const i = loanInfo(l); return `<button class="bud" data-n="${n}"><span class="bud-h"><span>${LOAN_K[l.kind][0]}<small>${+l.rate || 0}%・每月 ${money(+l.pay || 0)}・${+l.day} 號扣</small></span><b class="neg">${money(i.left)}</b></span>
+      ${(v.loans || []).map((l, n) => { const i = loanInfo(l); return `<button class="bud" data-n="${n}"><span class="bud-h"><span>${LOAN_K[l.kind][0]}<small>${+l.rate || 0}%・每月 ${money(+l.pay || 0)}${+l.terms ? `・共 ${+l.terms} 期` : ''}・${+l.day} 號扣</small></span><b class="neg">${money(i.left)}</b></span>
         <span class="bar"><i style="width:${i.total ? i.paid / i.total * 100 : 0}%"></i></span><small class="muted">已還 ${i.paid}/${i.total} 期${i.end ? `・預計 ${i.end.slice(0, 7).replace('-', '/')} 還清` : ''}</small></button>`; }).join('') || '<p class="hint">沒有貸款就不用加。</p>'}
       <p class="err" id="ae-err"></p>${isNew ? '' : '<div class="btns"><button class="danger" id="ae-del">刪除這個資產</button></div><p class="hint">刪除後貸款不再自動扣款；已經記的帳會留著。</p>'}`);
     const keep = () => { v.name = $('#ae-name').value.trim(); v.value = $('#ae-val') ? parseFloat($('#ae-val').value) || 0 : 0; };
@@ -1718,30 +1726,38 @@ function editAsset(a, back) {
 }
 function editLoan(asset, l, back) {
   const isNew = !l;
-  const v = l ? { ...l } : { kind: { house: 'mortgage', car: 'car' }[asset.kind] || 'credit', amount: '', rate: '', pay: '', acct: (db.accounts.find(z => z.type === 'bank') || {}).id || '', day: 1, start: ymd(new Date()) };
+  const v = l ? { ...l } : { kind: { house: 'mortgage', car: 'car' }[asset.kind] || 'credit', amount: '', rate: '', pay: '', terms: '', acct: (db.accounts.find(z => z.type === 'bank') || {}).id || '', day: 1, start: ymd(new Date()) };
   const draw = () => {
     openSheet(`<div class="shead"><button class="txt" id="lo-back">‹ 返回</button><b>${isNew ? '新增貸款' : '修改貸款'}</b><button class="txt strong" id="lo-save">儲存</button></div>
       <div class="seg lok">${Object.entries(LOAN_K).map(([k, [n]]) => `<button type="button" data-k="${k}" class="${v.kind === k ? 'on' : ''}">${n}</button>`).join('')}</div>
       <div class="row2"><div><label>貸了多少（${CUR.sym}）</label><input id="lo-amt" type="number" ${amtAttrs()} value="${v.amount}"></div><div><label>年利率（%）</label><input id="lo-rate" type="number" inputmode="decimal" step="0.01" value="${v.rate}" placeholder="例如：6.2"></div></div>
-      <label>每月付多少（${CUR.sym}）</label><input id="lo-pay" type="number" ${amtAttrs()} value="${v.pay}">
+      <div class="row2"><div><label>期數（共幾期）</label><input id="lo-terms" type="number" inputmode="numeric" min="1" step="1" value="${v.terms || ''}" placeholder="例如：360"></div><div><label>每月付多少（${CUR.sym}）</label><input id="lo-pay" type="number" ${amtAttrs()} value="${v.pay}"></div></div>
+      <p class="hint">填期數會自動算每月付多少；或直接填每月付多少，期數會自動算（兩個都可以改）。</p>
       <label>從哪個帳戶扣款</label>${acctSel('lo-acct', v.acct)}
       <div class="row2"><div><label>每月幾號扣</label><input id="lo-day" type="number" inputmode="numeric" min="1" max="31" value="${v.day}"></div><div><label>開始日期</label><input id="lo-start" type="date" value="${v.start}"></div></div>
       <div id="lo-prev"></div>
       <p class="hint">到了每月扣款日，會自動在扣款帳戶記一筆支出（${LOAN_K[v.kind][0]}）。開始日期在以前的話，以前的每一期也會補記。</p>
       <p class="err" id="lo-err"></p>${isNew ? '' : '<div class="btns"><button class="danger" id="lo-del">刪除這筆貸款</button></div>'}`);
-    const keep = () => { v.amount = $('#lo-amt').value; v.rate = $('#lo-rate').value; v.pay = $('#lo-pay').value; v.acct = $('#lo-acct').value; v.day = $('#lo-day').value; v.start = $('#lo-start').value; };
+    const keep = () => { v.amount = $('#lo-amt').value; v.rate = $('#lo-rate').value; v.pay = $('#lo-pay').value; v.terms = $('#lo-terms').value; v.acct = $('#lo-acct').value; v.day = $('#lo-day').value; v.start = $('#lo-start').value; };
     const paint = () => { keep(); const i = loanInfo(v); $('#lo-prev').innerHTML = `${i.total ? `<div class="card"><div class="mbal" style="border:0;margin:0;padding:0"><span>還款進度</span><b>${i.paid}/${i.total} 期</b></div><span class="bar" style="display:block"><i style="width:${i.paid / i.total * 100}%"></i></span>
         <div class="mbal"><span>還剩本金</span><b class="neg">${money(i.left)}</b></div><div class="mbal"><span>預計還清</span><b>${i.end.slice(0, 7).replace('-', '/')}</b></div><div class="mbal"><span>總利息約</span><b>${money(i.int)}</b></div></div>`
         : +v.pay && +v.amount ? '<p class="err">每月付的錢比利息還少，永遠還不完，請檢查金額和利率。</p>' : ''}`; };
     paint();
     $('#sheet .lok').onclick = e => { const b = e.target.closest('button'); if (!b) return; keep(); v.kind = b.dataset.k; draw(); };
-    ['#lo-amt', '#lo-rate', '#lo-pay', '#lo-day', '#lo-start'].forEach(s => { $(s).oninput = paint; });
+    let drive = +v.terms ? 'terms' : 'pay';       // 最後改的是哪一個：期數→算月付；月付→算期數
+    const sync = () => { const a = $('#lo-amt').value, r = $('#lo-rate').value;
+      if (drive === 'terms') { const p = loanPay(a, r, $('#lo-terms').value); if (p) $('#lo-pay').value = p; }
+      else { const t = loanTerms(a, r, $('#lo-pay').value); $('#lo-terms').value = t || ''; } paint(); };
+    $('#lo-terms').oninput = () => { drive = 'terms'; sync(); };
+    $('#lo-pay').oninput = () => { drive = 'pay'; sync(); };
+    ['#lo-amt', '#lo-rate'].forEach(s => { $(s).oninput = sync; });
+    ['#lo-day', '#lo-start'].forEach(s => { $(s).oninput = paint; });
     $('#lo-back').onclick = back;
     $('#lo-save').onclick = () => {
       keep(); const err = m => { $('#lo-err').textContent = m; };
-      if (!(+v.amount > 0)) return err('請填貸了多少'); if (!(+v.pay > 0)) return err('請填每月付多少'); if (!v.start) return err('請選開始日期');
+      if (!(+v.amount > 0)) return err('請填貸了多少'); if (!(+v.pay > 0) && +v.terms > 0) v.pay = loanPay(v.amount, v.rate, v.terms); if (!(+v.pay > 0)) return err('請填期數或每月付多少'); if (!v.start) return err('請選開始日期');
       if (!(+v.day >= 1 && +v.day <= 31)) return err('扣款日要是 1–31');
-      const data = { kind: v.kind, amount: +v.amount, rate: +v.rate || 0, pay: +v.pay, acct: v.acct, day: +v.day, start: v.start };
+      const data = { kind: v.kind, amount: +v.amount, rate: +v.rate || 0, pay: +v.pay, terms: Math.round(+v.terms) || 0, acct: v.acct, day: +v.day, start: v.start };
       if (!loanSched(data).length) return err('每月付的錢比利息還少，請檢查');
       if (isNew) asset.loans.push({ id: uid(), posted: 0, ...data }); else Object.assign(l, data);
       save(); postLoans(); toast('已儲存'); back();
@@ -1751,3 +1767,96 @@ function editLoan(asset, l, back) {
   };
   draw();
 }
+
+// ====================================================================
+// v3.3（2026-11-29，Ben）動態小島設定（設定 › 動態小島）＋ 隱藏資產金額（顯示小豬）
+//  db.isle = { dog: 0–2, cat: 0–2, kid: 0–5, hide: true/false }；沒設定＝ISLE_DEF
+//  澳洲版 ISLE_MAIN＝true：第一隻狗、貓用原本的 pet-dog／pet-cat（有逗貓棒）；第二隻起用 tw-dog2、tw-cat2
+//  台灣版（friend_patch）改成 ISLE_DEF 全 0、ISLE_MAIN＝false（全部用 tw-*）
+//  hide＝true：帳戶頁小島的淨資產、資產負債概覽的三個金額改成小豬
+// ====================================================================
+const ISLE_DEF = { dog: 1, cat: 1, kid: 0 }, ISLE_MAIN = true;
+const ISLE_MAX = { dog: 2, cat: 2, kid: 5 };
+const isleOf = () => { const v = db.isle || {}, n = (k, m) => Math.max(0, Math.min(m, v[k] === undefined ? ISLE_DEF[k] : +v[k] || 0));
+  return { dog: n('dog', 2), cat: n('cat', 2), kid: n('kid', 5), hide: !!v.hide }; };
+const isleText = () => { const v = isleOf(); return ([v.dog ? `狗 ${v.dog}` : '', v.cat ? `貓 ${v.cat}` : '', v.kid ? `小孩 ${v.kid}` : ''].filter(Boolean).join('・') || '只有人') + (v.hide ? '・金額隱藏 🐷' : ''); };
+const KID_LOOK = [['f', 'twin'], ['m', 'd'], ['f', 'pony'], ['m', 'a'], ['f', 'bun']];
+const kidSvg = i => { const [g, h] = KID_LOOK[i % KID_LOOK.length]; return g === 'm' ? charBen(h) : charSarah(h); };
+const ISLE_SPOTS = { dog: [[230, 160], [262, 172]], cat: [[150, 150], [118, 160]], kid: [[120, 176], [196, 182], [222, 170], [100, 160], [250, 186]] };
+const isleFrom = () => ISLE_MAIN ? 1 : 0;      // 澳洲版第一隻用原本的 pet-*
+function isleMarkup() {
+  const v = isleOf(); let h = '';
+  for (let i = isleFrom(); i < v.dog; i++) h += `<g id="tw-dog${i + 1}" class="pet"><g class="flip"><g class="walk">${charDog()}</g></g></g>`;
+  for (let i = isleFrom(); i < v.cat; i++) h += `<g id="tw-cat${i + 1}" class="pet"><g class="flip"><g class="walk">${charCat('tw-catmask' + i)}</g></g></g>`;
+  for (let i = 0; i < v.kid; i++) h += `<g class="person kid" id="tw-kid${i + 1}"><g class="flip"><g class="bob b${1 + i % 2}">${kidSvg(i)}</g></g></g>`;
+  return h;
+}
+function isleCfg() {
+  const v = isleOf(), out = [];
+  for (let i = isleFrom(); i < v.dog; i++) out.push([`tw-dog${i + 1}`, ...ISLE_SPOTS.dog[i], 22, i ? .95 : 1.1]);
+  for (let i = isleFrom(); i < v.cat; i++) out.push([`tw-cat${i + 1}`, ...ISLE_SPOTS.cat[i], 14, i ? .85 : .95]);
+  for (let i = 0; i < v.kid; i++) out.push([`tw-kid${i + 1}`, ...ISLE_SPOTS.kid[i], 13, .62, 1]);
+  return out;
+}
+const PIG = '<svg class="mpig" viewBox="0 0 32 30" aria-hidden="true"><path d="M5 9 L3 1 L12 5Z M27 9 L29 1 L20 5Z" fill="#F4A3B9"/><path d="M6 7 L5 3 L10 5Z M26 7 L27 3 L22 5Z" fill="#E98AA5"/><circle cx="16" cy="16" r="13" fill="#F9C3D3"/><circle cx="10.5" cy="13" r="1.8" fill="#4A3A3F"/><circle cx="21.5" cy="13" r="1.8" fill="#4A3A3F"/><circle cx="11.1" cy="12.3" r=".6" fill="#fff"/><circle cx="22.1" cy="12.3" r=".6" fill="#fff"/><ellipse cx="7" cy="19" rx="2.6" ry="1.6" fill="#F28CA8" opacity=".55"/><ellipse cx="25" cy="19" rx="2.6" ry="1.6" fill="#F28CA8" opacity=".55"/><ellipse cx="16" cy="20" rx="6" ry="4.4" fill="#F4A3B9"/><ellipse cx="13.8" cy="20" rx="1.2" ry="1.6" fill="#B5667E"/><ellipse cx="18.2" cy="20" rx="1.2" ry="1.6" fill="#B5667E"/></svg>';
+const pigs = n => `<span class="pigs" role="img" aria-label="金額已隱藏">${PIG.repeat(n)}</span>`;
+function pickIsle(back) {
+  const v = isleOf();
+  $('#money-acct').innerHTML = '';            // 帳戶頁的小島先清掉（id 一樣會搶動畫），回到帳戶頁會重畫
+  const row = (k, icon, n) => `<div class="lrow islrow"><span class="ci" style="background:#F1EEE6">${icon}</span><span class="lv big">${n}<small>最多 ${ISLE_MAX[k]}</small></span>
+    <span class="stepper"><button type="button" data-k="${k}" data-d="-1"${v[k] ? '' : ' disabled'}>−</button><b>${v[k]}</b><button type="button" data-k="${k}" data-d="1"${v[k] < ISLE_MAX[k] ? '' : ' disabled'}>＋</button></span></div>`;
+  openSheet(`<div class="shead"><button class="txt" id="is-back">‹ 返回</button><b>動態小島</b><span></span></div>
+    <div class="isl-preview">${renderIsland(db.accounts.reduce((s, a) => s + acctBalance(a), 0))}</div>
+    <div class="list">${row('dog', '🐶', '狗')}${row('cat', '🐱', '貓')}${row('kid', '🧒', '小孩')}</div>
+    <p class="hint">選了之後，小島上就會有牠們（他們）在走來走去。</p>
+    <div class="list"><label class="lrow islrow"><span class="ci" style="background:#FBE3EA">🐷</span><span class="lv big">顯示資產金額<small>${v.hide ? '關閉中：資產負債概覽用小豬代替、小島不顯示淨資產' : '開啟中：帳戶頁會顯示淨資產等金額'}</small></span>
+      <input type="checkbox" class="sw" id="is-show"${v.hide ? '' : ' checked'}></label></div>
+    ${v.hide ? `<div class="card pig-demo"><small>帳戶頁會看到</small><div>${pigs(7)}</div></div>` : ''}`);
+  startPets();
+  const again = nv => { db.isle = nv; save(); cancelAnimationFrame(petRaf); pickIsle(back); };
+  $('#is-back').onclick = () => { cancelAnimationFrame(petRaf); back(); };
+  $('#is-show').onchange = () => again({ ...v, hide: !$('#is-show').checked });
+  $('#sheet').querySelectorAll('.stepper button').forEach(b => b.onclick = () => {
+    const k = b.dataset.k; again({ ...v, [k]: Math.max(0, Math.min(ISLE_MAX[k], v[k] + +b.dataset.d)) });
+  });
+}
+
+// ---- 貸款期數：填期數自動算每月付多少；填每月付多少自動算期數 ----
+function loanPay(amt, rate, n) {
+  amt = +amt || 0; n = Math.round(+n || 0); const r = (+rate || 0) / 1200;
+  if (!(amt > 0) || !(n > 0)) return 0;
+  const p = r ? amt * r / (1 - Math.pow(1 + r, -n)) : amt / n;
+  const f = Math.pow(10, CUR.dec); return Math.ceil(p * f - 1e-6) / f;
+}
+function loanTerms(amt, rate, pay) {
+  amt = +amt || 0; pay = +pay || 0; const r = (+rate || 0) / 1200;
+  if (!(amt > 0) || !(pay > 0)) return 0;
+  if (!r) return Math.ceil(amt / pay - 1e-9);
+  const x = 1 - amt * r / pay; if (x <= 0) return 0;
+  return Math.ceil(-Math.log(x) / Math.log(1 + r) - 1e-9);
+}
+
+// ====================================================================
+// v3.6（2026-11-29，Ben）島形資料化＋白天／晚上
+//  LAND＝島最上層的點（澳洲大陸）；三層土地、可走範圍、樹花位置都從這裡算。台灣版 friend_patch 換成台灣島。
+//  SUN_XY 太陽（晚上是月亮）位置、POND_D 水池位移、CAR_XY 車子位置。晚上＝18:00–5:59。
+// ====================================================================
+const LAND = [[264, 44], [272, 65], [286, 71], [291, 93], [315, 109], [329, 121], [347, 137], [351, 156], [346, 172], [338, 184], [329, 197], [323, 213], [303, 216], [294, 223], [280, 217], [252, 216], [241, 210], [233, 200], [229, 191], [227, 184], [213, 196], [198, 183], [174, 175], [135, 180], [116, 190], [73, 197], [50, 193], [54, 172], [43, 140], [38, 128], [42, 115], [63, 106], [96, 99], [107, 84], [128, 68], [151, 71], [163, 70], [169, 55], [182, 48], [212, 53], [210, 71], [225, 79], [251, 86], [257, 56]];
+const SUN_XY = [338, 30], MOON_XY = [42, 30], POND_D = [3, 42], CAR_XY = [166, 171], PPL = [[72, 136], [98, 142]];   // v3.7b Ben：人往左下、車子到路的盡頭
+const landC = () => [LAND.reduce((s, p) => s + p[0], 0) / LAND.length, LAND.reduce((s, p) => s + p[1], 0) / LAND.length];
+const landInner = k => { const [cx, cy] = landC(); return LAND.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]); };
+function landPath(dy) {
+  const P = LAND, n = P.length, f = v => v.toFixed(1); let d = `M${P[0][0]} ${P[0][1] + dy}`;
+  for (let i = 0; i < n; i++) { const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
+    d += `C${f(p1[0] + (p2[0] - p0[0]) / 6)} ${f(p1[1] + (p2[1] - p0[1]) / 6 + dy)} ${f(p2[0] - (p3[0] - p1[0]) / 6)} ${f(p2[1] - (p3[1] - p1[1]) / 6 + dy)} ${p2[0]} ${p2[1] + dy}`; }
+  return d + 'Z';
+}
+function fitLand(x, y) {                     // 在島外面的就往中心拉，直到進島裡
+  const [cx, cy] = landC(), F = landInner(.86);
+  for (let t = 1; t > .2; t -= .05) { const px = cx + (x - cx) * t, py = cy + (y - cy) * t; if (inPoly(px, py, F)) return [px, py]; }
+  return [cx, cy];
+}
+const fitMarks = s => s.replace(/(class="ifl" transform="translate\(|<g transform="translate\()([\d.]+),([\d.]+)\)/g, (m, a, x, y) => { const [p, q] = fitLand(+x, +y); return `${a}${p.toFixed(1)},${q.toFixed(1)})`; });
+const isNight = () => { const h = new Date().getHours(); return h < 6 || h >= 18; };
+const MOON = () => `<g class="isl-moon" transform="translate(${MOON_XY})"><circle r="17" fill="#FFF3C4" opacity=".18"/><path d="M3 -13 A13 13 0 1 0 13 5 A10 10 0 1 1 3 -13Z" fill="#FFE9A8"/></g>
+  <g class="isl-stars">${[[30, 18], [78, 10], [128, 30], [196, 12], [236, 30], [282, 14], [112, 56], [262, 52], [20, 60], [356, 66], [170, 44]].map(([x, y], i) => `<path d="M${x} ${y - 4} L${x + 1.1} ${y - 1.1} L${x + 4} ${y} L${x + 1.1} ${y + 1.1} L${x} ${y + 4} L${x - 1.1} ${y + 1.1} L${x - 4} ${y} L${x - 1.1} ${y - 1.1}Z" fill="#FFF6D6" style="animation-delay:${(i * .37) % 2}s"/>`).join('')}</g>`;
