@@ -239,8 +239,8 @@ function renderMoney() {
           <b class="${b < 0 ? 'neg' : ''}">${moneyC(b, a.cur)}${a.cur && a.cur !== HOME ? `<small class="tot">≈ ${money(acctHome(a))}</small>` : ''}</b><span class="chev">›</span></button>`; }).join('');
     }
     h = h.replace('</div></div>', '</div></div>' + homeExtras());
-    if (!db.accounts.length) h += '<p class="empty">還沒有帳戶。到最下面「設定」→「新增帳戶」，把信用卡、銀行、現金加進來，輸入現在的餘額就好。</p>';
-    h += '<p class="tray-hint">新增帳戶、匯入 CSV 檔案在最下面的「設定」。</p>';
+    if (!db.accounts.length) h += '<p class="empty">還沒有帳戶。到最下面「設定」→「新增資產」，把信用卡、銀行、現金加進來，輸入現在的餘額就好。</p>';
+    h += '<p class="tray-hint">信用卡、銀行、現金在「設定 › 新增資產」；舊的記帳資料可以在「設定 › 匯入／匯出」匯進來。</p>';
     $('#money-acct').innerHTML = dashCards() + renderIsland(net) + dashBS() + h;
     startPets();
   }
@@ -339,7 +339,7 @@ function editAccount(a, back, draft) {
     ${!isNew && db.expenses.some(x => x.acct === a.id || x.toAcct === a.id) ? '<p class="hint">已經有紀錄的帳戶最好不要換幣別（以前的金額不會跟著換算）。</p>' : '<p class="hint">例如日本旅遊帶的日圓現金、Wise 日圓帳戶，就選日圓。</p>'}
     <label id="a-bal-l"></label>
     <input id="a-bal" type="number" inputmode="decimal" step="0.01" value="${balVal}" placeholder="0.00">
-    <p class="hint">${isNew ? '輸入現在的金額就好，之後每記一筆會自動加減。' : '如果跟銀行對不起來，直接改成正確金額，App 會自動校正。'}</p>
+    <p class="hint">${isNew ? '輸入現在的金額就好，之後每次記錄都會自動加減。' : '如果跟銀行對不起來，直接改成正確金額，App 會自動校正。'}</p>
     <p class="err" id="a-err"></p>
     ${isNew ? '' : '<div class="btns"><button class="danger" id="a-del">刪除帳戶</button></div>'}`);
   const curName = () => type === 'cash' ? (a && a.type === 'cash' ? a.name : '現金') : bank === '__other' ? $('#a-name').value.trim() : bank;
