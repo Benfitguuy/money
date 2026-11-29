@@ -1479,17 +1479,17 @@ function parseTwInvoice(codes) {
 // ---- AI 看收據（Gemini；金鑰只存在這支手機） ----
 const AI_KEY = 'wallet-gemini-key', AI_MODEL = 'wallet-gemini-model', AI_DEF_MODEL = 'gemini-3.5-flash-lite';
 const aiKey = () => { try { return localStorage.getItem(AI_KEY) || ''; } catch (e) { return ''; } };
-function aiReceipt(b64) {
+function aiReceipt(b64, mime) {   // v3.13.3 mime：預設 image/jpeg，PDF＝application/pdf
   const key = aiKey(); if (!key) return Promise.reject(new Error('nokey'));
   let model = AI_DEF_MODEL; try { model = localStorage.getItem(AI_MODEL) || AI_DEF_MODEL; } catch (e) { /* 用預設 */ }
   const cats = catsOf('expense').map(c => `${c.k}＝${c.name}${c.subs.length ? '（子項目：' + c.subs.map(s => s.name).join('、') + '）' : ''}`).join('\n');
-  const prompt = `這是一張購物收據或發票的照片。請讀出每一個品項，只回傳 JSON：
+  const prompt = `這是一張購物收據或發票（照片、截圖或 PDF）。請讀出每一個品項，只回傳 JSON：
 {"merchant":"店名","date":"YYYY-MM-DD","currency":"ISO 幣別代碼，例如 AUD、TWD、JPY","total":總金額,"items":[{"name":"品名（照收據寫）","qty":數量,"price":這一行的總價,"cat":"分類代碼","sub":"子項目名稱或空字串"}]}
 折扣、優惠請當成一個價格是負數的品項。看不清楚的欄位用 null。分類只能從下面選（生鮮、食品雜貨通常是家用的超市；衛生紙、清潔用品是日用品）：
 ${cats}`;
   return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/jpeg', data: b64 } }, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } })
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime || 'image/jpeg', data: b64 } }, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } })
   }).then(r => r.json().then(j => { if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status)); return j; }))
     .then(j => {
       const txt = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');
@@ -1536,12 +1536,13 @@ function scanReceipt(f, back) {
   const mode = RCPT_MODE;
   openSheet(`<div class="shead"><button class="txt" id="sc-back">‹ 返回</button><b>📷 ${mode === 'qr' ? '掃電子發票' : '拍收據'}</b><span></span></div>
     <p class="hint">${mode === 'qr' ? '把發票左右兩個 QR code 都拍進去（拍清楚、不要反光）。會自動讀出品項和金額，幫你分好類。' : '把整張收據拍清楚。AI 會讀出品項和金額，幫你分好類，你再確認。'}</p>
-    <input type="file" id="sc-cam" accept="image/*" capture="environment" hidden><input type="file" id="sc-lib" accept="image/*" hidden>
-    <div class="btns"><button class="primary" id="sc-shot">📷 拍照</button><button id="sc-pick">🖼️ 從相簿選</button></div>
+    <input type="file" id="sc-cam" accept="image/*" capture="environment" hidden><input type="file" id="sc-lib" accept="image/*" hidden><input type="file" id="sc-file" accept="application/pdf,.pdf,image/*" hidden>
+    <div class="btns"><button class="primary" id="sc-shot">📷 拍照</button><button id="sc-pick">🖼️ 從相簿選</button><button id="sc-pdf">📄 從檔案選<small>電子收據的 PDF（例如 Woolworths 分享 › 儲存到檔案）</small></button></div>
     <p class="hint" id="sc-st"></p>`);
   $('#sc-back').onclick = back;
   $('#sc-shot').onclick = () => $('#sc-cam').click();
   $('#sc-pick').onclick = () => $('#sc-lib').click();
+  $('#sc-pdf').onclick = () => $('#sc-file').click();
   const st = m => { const e = $('#sc-st'); if (e) e.innerHTML = m; };
   const go = e => {
     const file = e.target.files[0]; if (!file) return;
@@ -1564,6 +1565,22 @@ function scanReceipt(f, back) {
     }).catch(() => st('照片讀不出來，換一張試試'));
   };
   $('#sc-cam').onchange = go; $('#sc-lib').onchange = go;
+  // v3.13.3：PDF 直接給 AI 讀（圖片的話照原本流程）
+  $('#sc-file').onchange = e => {
+    const file = e.target.files && e.target.files[0]; if (!file) return;
+    if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) return go(e);
+    if (!aiKey()) return st('讀 PDF 要用 AI：先到「設定 › 發票／收據 › 收據 AI」貼 Gemini 金鑰。');
+    if (file.size > 15e6) return st('這個 PDF 太大了（超過 15MB），截圖再用「從相簿選」比較快。');
+    st('讀取 PDF 中…');
+    const r = new FileReader();
+    r.onerror = () => st('讀不到這個檔案，請先在「檔案」App 把它下載到 iPhone 上再試一次。');
+    r.onload = () => {
+      st('AI 讀取中…（大約幾秒）');
+      aiReceipt(String(r.result).split(',')[1], 'application/pdf').then(res => { if (!res.items.length) return st('AI 看不出品項，換截圖試試。'); reviewItems(f, res, null, back); })
+        .catch(err => st('AI 讀不出來：' + esc(err.message === 'nokey' ? '沒有金鑰' : err.message)));
+    };
+    r.readAsDataURL(file);
+  };
 }
 function reviewItems(f, r, photo, back) {
   const c = r.cur || f.cur || HOME;
