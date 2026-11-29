@@ -572,3 +572,14 @@ body.th-money .island{background:linear-gradient(#BFE2F4 0%,#DCF0F4 42%,#F4FAF6 
 .rcimg{display:block;width:100%;border-radius:12px;margin-top:8px}
 .seg.fxm button.on,.seg.pefx button.on{border-color:#6E9478;background:#EEF4EF;font-weight:700}
 .seg button:disabled{opacity:.35}
+
+/* v3.2 儀表、資產 */
+.dash .dash-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.dash .dash-h>b{font-size:17px}
+.dseg{display:flex;background:var(--soft);border-radius:12px;padding:3px}.dseg button{padding:5px 12px;border-radius:9px;font-size:13px;color:var(--muted)}.dseg button.on{background:var(--card);color:var(--text);font-weight:700}
+.dash-row{display:flex;justify-content:space-between;align-items:flex-end;gap:8px}.dash-row .r{display:flex;flex-direction:column;align-items:flex-end}.dash-row small{font-size:12px;color:var(--muted)}
+.dbig{font-size:26px;font-weight:800;display:block;white-space:nowrap}.dtag{font-style:normal;font-size:12px;font-weight:700;background:#F3DADA;color:#B55A5A;border-radius:10px;padding:2px 10px}
+.dgoal{display:flex;flex-direction:column;gap:4px;width:100%;text-align:left;margin-top:10px;font-size:13px}.dgoal .bar{display:block}
+.nw{background:var(--soft);border-radius:14px;padding:10px 12px;margin-bottom:8px}.nw small,.nw2 small{display:block;font-size:12px;color:var(--muted)}.nw b{font-size:24px}
+.nw2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.nw2>div{border-radius:14px;padding:10px 12px}.nw2 .as{background:#E6F0E6}.nw2 .li{background:#F3E4E4}.nw2 b{font-size:17px}.nw2 .li b{color:#B55A5A}
+.seg.aek,.seg.lok{grid-template-columns:repeat(4,1fr)}.seg.aek button.on,.seg.lok button.on,.seg.emgm button.on{border-color:#6E9478;background:#EEF4EF;font-weight:700}
+#sheet input[type=range]{-webkit-appearance:auto;appearance:auto;padding:0;border:0;background:none;accent-color:#6E9478;margin-top:10px}
