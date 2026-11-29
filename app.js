@@ -161,6 +161,7 @@ const rebateText = (cash, miles) => [cash ? money(cash) : '', miles ? num1(miles
 
 // ---------- 畫面 ----------
 function renderMoney() {
+  postLoans();                                  // v3.2 貸款到扣款日自動記一筆
   const [y, m] = moneyMonth.split('-').map(Number);
   const td = new Date();
   if (moneyTab === 'acct') $('#money-title').innerHTML = `歡迎回來<svg class="hello-pig" viewBox="0 0 44 36" aria-hidden="true"><g class="coin"><circle cx="24" cy="5" r="4" fill="#F2C14E"/><text x="24" y="7" font-size="5" text-anchor="middle" fill="#B98A1E" font-weight="700">$</text></g>
@@ -240,7 +241,7 @@ function renderMoney() {
     h = h.replace('</div></div>', '</div></div>' + homeExtras());
     if (!db.accounts.length) h += '<p class="empty">還沒有帳戶。到最下面「設定」→「新增帳戶」，把信用卡、銀行、現金加進來，輸入現在的餘額就好。</p>';
     h += '<p class="tray-hint">新增帳戶、匯入 CSV 檔案在最下面的「設定」。</p>';
-    $('#money-acct').innerHTML = renderIsland(net) + h;
+    $('#money-acct').innerHTML = dashCards() + renderIsland(net) + h;
     startPets();
   }
 }
