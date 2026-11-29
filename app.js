@@ -181,7 +181,7 @@ function renderMoney() {
   const list = db.expenses.filter(x => x.date.slice(0, 7) === moneyMonth)
     .sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (b.t || 0) - (a.t || 0));
   const out = list.filter(x => txType(x) === 'expense').reduce((s, x) => s + myAmt(x), 0);
-  const inc = list.filter(x => txType(x) === 'income').reduce((s, x) => s + x.amount, 0);
+  const inc = list.filter(x => txType(x) === 'income').reduce((s, x) => s + myAmt(x), 0);
   const sum = `<div class="mgrid2"><div><span>支出</span><b class="neg">${money(out)}</b></div><div><span>收入</span><b class="pos">${money(inc)}</b></div></div>
     <div class="mbal"><span>結餘</span><b class="${inc - out >= 0 ? 'pos' : 'neg'}">${inc - out >= 0 ? '+' : ''}${money(inc - out)}</b></div>`;
   if (moneyTab === 'list') {
@@ -224,18 +224,18 @@ function renderMoney() {
       : `<p class="empty">這個月沒有${statKind === 'expense' ? '支出' : '收入'}紀錄</p>`);
     statExtras();
   } else {
-    const net = db.accounts.reduce((s, a) => s + acctBalance(a), 0);
+    const net = db.accounts.reduce((s, a) => s + acctHome(a), 0);
     let h = `<div class="card"><div class="mbal" style="border:0;margin:0;padding:0"><span>淨資產（所有帳戶加總）</span><b class="${net >= 0 ? 'pos' : 'neg'}">${money(net)}</b></div></div>`;
     for (const [k, icon, name] of ACCT_TYPES) {
       const as = db.accounts.filter(a => a.type === k);
       if (!as.length) continue;
-      const sub = as.reduce((s, a) => s + acctBalance(a), 0);
+      const sub = as.reduce((s, a) => s + acctHome(a), 0);
       h += `<div class="sec acc-sec"><span>${icon} ${name}</span><span>${money(sub)}</span></div>` +
         as.map(a => {
           const b = acctBalance(a);
           const extra = k === 'credit' && (a.plans || []).length ? (() => { const r = cardRebate(a); return `・本期預估回饋 ${rebateText(r.cash, r.miles)}`; })() : '';
           return `<button class="arow" data-id="${a.id}"><span class="xt">${esc(a.name)}<small>${name}${a.last4 ? `（${esc(a.last4)}）` : ''}${extra}</small></span>
-          <b class="${b < 0 ? 'neg' : ''}">${money(b)}</b><span class="chev">›</span></button>`; }).join('');
+          <b class="${b < 0 ? 'neg' : ''}">${moneyC(b, a.cur)}${a.cur && a.cur !== HOME ? `<small class="tot">≈ ${money(acctHome(a))}</small>` : ''}</b><span class="chev">›</span></button>`; }).join('');
     }
     h = h.replace('</div></div>', '</div></div>' + homeExtras());
     if (!db.accounts.length) h += '<p class="empty">還沒有帳戶。到最下面「設定」→「新增帳戶」，把信用卡、銀行、現金加進來，輸入現在的餘額就好。</p>';
@@ -284,7 +284,7 @@ function pickCategory(kind, cur, curSub, done, back) {
 function pickAccount(cur, done, back) {
   openSheet(`<div class="shead"><button class="txt" id="p-back">‹ 返回</button><b>選擇帳戶</b><span></span></div>
     ${ACCT_TYPES.map(([k, icon, n]) => { const as = db.accounts.filter(a => a.type === k); return as.length ? `<div class="sec">${icon} ${n}</div><div class="list">${as.map(a =>
-      `<button class="lrow" data-id="${a.id}"><span class="lv big">${esc(a.name)}</span><small class="muted">${money(acctBalance(a))}</small>${a.id === cur ? '<span class="check">✓</span>' : ''}</button>`).join('')}</div>` : ''; }).join('')}
+      `<button class="lrow" data-id="${a.id}"><span class="lv big">${esc(a.name)}</span><small class="muted">${moneyC(acctBalance(a), a.cur)}</small>${a.id === cur ? '<span class="check">✓</span>' : ''}</button>`).join('')}</div>` : ''; }).join('')}
     ${db.accounts.length ? '' : '<p class="empty">還沒有帳戶，先到「帳戶」新增。</p>'}`);
   $('#p-back').onclick = back;
   $('#sheet').querySelectorAll('.lrow').forEach(b => b.onclick = () => done(b.dataset.id));
@@ -334,6 +334,8 @@ function editAccount(a, back, draft) {
       <div class="fsec">回饋方案（里程、現金回饋） <button class="txt strong" id="a-addplan" type="button">＋ 新增</button></div>
       <div class="list">${plans.length ? plans.map((p, n) => `<button type="button" class="lrow" data-pn="${n}"><span class="lv big">${esc(planLabel(p))}${p.isDefault ? '<small>預設</small>' : ''}${p.cap ? `<small>每期上限 ${p.kind === 'cash' ? money(p.cap) : p.cap + ' 哩'}</small>` : ''}</span><span class="chev">›</span></button>`).join('')
         : '<p class="empty" style="padding:10px 12px">還沒有回饋方案。例如里程卡：按「＋ 新增」→ 里程回饋 → 每花 A$2.5 累積 1 哩。</p>'}</div></div>
+    <label>幣別</label><select id="a-cur">${curOptions(v.cur || HOME)}</select>
+    ${!isNew && db.expenses.some(x => x.acct === a.id || x.toAcct === a.id) ? '<p class="hint">已經有紀錄的帳戶最好不要換幣別（以前的金額不會跟著換算）。</p>' : '<p class="hint">例如日本旅遊帶的日圓現金、Wise 日圓帳戶，就選日圓。</p>'}
     <label id="a-bal-l"></label>
     <input id="a-bal" type="number" inputmode="decimal" step="0.01" value="${balVal}" placeholder="0.00">
     <p class="hint">${isNew ? '輸入現在的金額就好，之後每記一筆會自動加減。' : '如果跟銀行對不起來，直接改成正確金額，App 會自動校正。'}</p>
@@ -362,7 +364,7 @@ function editAccount(a, back, draft) {
   $('#a-last4').oninput = () => { $('#a-last4').value = $('#a-last4').value.replace(/\D/g, '').slice(0, 4); };
   $('#a-cancel').onclick = back || closeSheet;
   // 去新增／修改回饋方案：先收好表單，方案頁按儲存或取消都回到這裡
-  const keep = () => ({ name: curName(), type, last4: $('#a-last4').value, statementDay: $('#a-sd').value, payDay: $('#a-pd').value, payMode: pm, freeDays: $('#a-fd').value, bal: $('#a-bal').value, plans });
+  const keep = () => ({ cur: $('#a-cur').value, name: curName(), type, last4: $('#a-last4').value, statementDay: $('#a-sd').value, payDay: $('#a-pd').value, payMode: pm, freeDays: $('#a-fd').value, bal: $('#a-bal').value, plans });
   $('#a-addplan').onclick = () => { const d = keep(); editPlan(d, null, () => editAccount(a, back, d)); };
   $('#sheet').querySelectorAll('[data-pn]').forEach(b => b.onclick = () => { const d = keep(); editPlan(d, plans[+b.dataset.pn], () => editAccount(a, back, d)); });
   $('#a-save').onclick = () => {
@@ -374,6 +376,7 @@ function editAccount(a, back, draft) {
     const pd = parseInt($('#a-pd').value, 10);
     const acc = a || { id: uid(), init: 0, plans: [], rebates: [] };
     const fd = parseInt($('#a-fd').value, 10), cr = type === 'credit';
+    const cc = $('#a-cur').value; if (cc && cc !== HOME) acc.cur = cc; else delete acc.cur;
     Object.assign(acc, { name, type, last4: type === 'cash' ? '' : $('#a-last4').value, statementDay: cr && sd >= 1 && sd <= 28 ? sd : '',
       payMode: cr ? pm : '', payDay: cr && pm === 'day' && pd >= 1 && pd <= 31 ? pd : '', freeDays: cr && pm === 'free' && fd >= 1 && fd <= 90 ? fd : '' });
     if (type === 'credit') {                    // v2.5 方案在這裡存；刪掉的方案，以前套用它的帳改成不套用
@@ -743,7 +746,7 @@ const yOf = el => { const m = /translate\([^,]+,([\d.]+)\)/.exec(el.getAttribute
 function renderIsland(net) {
   const mon = ymd(new Date()).slice(0, 7);
   const tx = db.expenses.filter(x => x.date.slice(0, 7) === mon);
-  const bal = tx.filter(x => txType(x) === 'income').reduce((s, x) => s + x.amount, 0) - tx.filter(x => txType(x) === 'expense').reduce((s, x) => s + myAmt(x), 0);
+  const bal = tx.filter(x => txType(x) === 'income').reduce((s, x) => s + myAmt(x), 0) - tx.filter(x => txType(x) === 'expense').reduce((s, x) => s + myAmt(x), 0);
   const status = net < 0 ? ['透支中，加油', 'bad'] : bal >= 0 ? ['穩定累積中', 'good'] : ['這個月花比賺多', 'warn'];
   const trees = net > 10000 ? 5 : net > 3000 ? 4 : net > 0 ? 3 : 2;     // 淨資產越多，島上的樹越多
   const T = [[104, 92], [262, 92], [306, 126], [66, 120], [232, 68]].slice(0, trees)
