@@ -679,8 +679,8 @@ function startPets() {         // v2.0：貓、狗、Ben、Sarah 都在島上自
     if (!document.body.contains(all[0].el)) return;          // 換頁後就停
     // 互動：其中一個走去找另一個，碰到就面對面、冒愛心
     // v2.3：偶爾 Ben 去健身角舉啞鈴、Sarah 拿逗貓棒找貓玩
-    if (!act && !meeting && now > nextAct && ben && sarah && cat && gym) {
-      if (Math.random() < .5) { act = { kind: 'gym', t0: now }; ben.tx = GYM_SPOT[0]; ben.ty = GYM_SPOT[1]; ben.wait = 0; }
+    if (!act && !meeting && now > nextAct && ben && gym) {
+      if (!cat || !sarah || Math.random() < .5) { act = { kind: 'gym', t0: now }; ben.tx = GYM_SPOT[0]; ben.ty = GYM_SPOT[1]; ben.wait = 0; }
       else { const side = cat.x > 190 ? -36 : 36;
         if (walkable(cat.x + side, cat.y + 1)) { act = { kind: 'cat', t0: now }; cat.wait = 99999; sarah.tx = cat.x + side; sarah.ty = cat.y + 1; sarah.wait = 0; } }
       nextAct = now + 16000 + Math.random() * 14000;
@@ -801,8 +801,8 @@ function renderIsland(net) {
       <rect x="-22" y="2" width="5" height="3" rx="1.5" fill="#FBD98A"/><circle cx="-12" cy="11" r="5" fill="#3E3236"/><circle cx="13" cy="11" r="5" fill="#3E3236"/>
       <circle cx="-12" cy="11" r="2" fill="#C9C9C9"/><circle cx="13" cy="11" r="2" fill="#C9C9C9"/></g>
     ${isleMarkup()}
-    <g class="person" id="p-ben" transform="translate(${PPL[0]})"><g class="flip"><g class="bob b1">${charBen()}</g></g></g>
-    <g class="person" id="p-sarah" transform="translate(${PPL[1]})"><g class="flip"><g class="bob b2">${charSarah()}</g></g></g>
+    <g class="person" id="p-ben" transform="translate(${PPL[0]})"><g class="flip"><g class="bob b1">${charOf('ben')}</g></g></g>
+    ${isSolo() ? '' : `<g class="person" id="p-sarah" transform="translate(${PPL[1]})"><g class="flip"><g class="bob b2">${charOf('sarah')}</g></g></g>`}
     ${isleOf().cat ? `<g id="pet-cat" class="pet"><g class="flip"><g class="walk">${charCat('isl-catmask')}</g></g></g>` : ''}
     ${isleOf().dog ? `<g id="pet-dog" class="pet"><g class="flip"><g class="walk">
 ${charDog()}</g></g></g>` : ''}
@@ -844,7 +844,7 @@ ${charDog()}</g></g></g>` : ''}
         <animateMotion dur="30s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.6;1" calcMode="linear" path="M-30 52 C60 36 120 62 200 44 C270 30 330 50 420 36"/></g>
     </g>
   </svg>
-  <div class="isl-net"><span>我們的淨資產</span><b class="${net >= 0 ? 'pos' : 'neg'}">${isleOf().hide ? '' : money(net)}</b><em class="${status[1]}">${status[0]}</em></div></div>`);
+  <div class="isl-net"><span>${isSolo() ? '我的' : '我們的'}淨資產</span><b class="${net >= 0 ? 'pos' : 'neg'}">${isleOf().hide ? '' : money(net)}</b><em class="${status[1]}">${status[0]}</em></div></div>`);
 }
 
 
