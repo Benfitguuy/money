@@ -313,7 +313,7 @@ function renderSet() {
   $('#set-me').onclick = () => askMe(() => { closeSheet(); renderSet(); });
   $('#set-pp').onclick = () => pickPeople(() => { closeSheet(); renderSet(); });
   document.querySelectorAll('[data-sethair]').forEach(b => b.onclick = () => pickHair(() => { closeSheet(); renderSet(); }, b.dataset.sethair));
-  $('#set-csv').onclick = () => $('#csv-file').click();
+  $('#set-csv').onclick = () => pickFile(importAny);   // v3.12.3
   $('#set-exp').onclick = () => manageCats('expense');
   $('#set-inc').onclick = () => manageCats('income');
 }
@@ -654,8 +654,9 @@ function openBackup(back) {
   $('#bk-close').onclick = () => bkBack ? bkBack() : closeSheet();
   $('#bk-out').onclick = exportBackup;
   $('#bk-in').onclick = () => {
+    if (typeof pickFile === 'function') return pickFile(t => (/^\uFEFF?\s*\{/.test(t) || typeof importAny !== 'function') ? askImport(t, false) : importAny(t));   // v3.12.3
     const i = document.createElement('input'); i.type = 'file';      // 不限制副檔名：iPhone 有時會把 .json 變灰選不到
-    i.onchange = () => { const f = i.files && i.files[0]; if (f) f.text().then(t => (/^\uFEFF?\s*\{/.test(t) || typeof importAny !== 'function') ? askImport(t, false) : importAny(t)); };   // v3.12 選到 CSV 也行
+    i.onchange = () => { const f = i.files && i.files[0]; if (f) f.text().then(t => askImport(t, false)); };
     i.click();
   };
   if (undo) $('#bk-undo').onclick = () => { let j = null; try { j = JSON.parse(undo); } catch (e) { } if (j) askImport(j, true); else toast('救不回來，資料壞掉了'); };
