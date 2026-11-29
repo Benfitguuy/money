@@ -217,7 +217,7 @@ function editIns(src) {
       <div class="fsec">基本資料</div>
       <label>保單名字</label><input id="i-name" value="${esc(v.name)}" placeholder="例如：醫療險、車險">
       <label>保險公司</label><input id="i-co" value="${esc(v.company)}" placeholder="例如：Bupa、NRMA">
-      <label>被保險人</label><input id="i-who" list="i-whos" value="${esc(v.insured)}" placeholder="例如：Sarah"><datalist id="i-whos"><option value="Ben"><option value="Sarah"><option value="Ben、Sarah"></datalist>
+      <label>被保險人</label><input id="i-who" list="i-whos" value="${esc(v.insured)}" placeholder="例如：${esc(nm('sarah'))}"><datalist id="i-whos"><option value="${esc(nm('ben'))}"><option value="${esc(nm('sarah'))}"><option value="${esc(nm('ben'))}、${esc(nm('sarah'))}"></datalist>
       <div class="fsec">保費</div>
       <div class="row2"><div><label>保費（A$）</label><input id="i-prem" type="number" inputmode="decimal" step="0.01" value="${v.premium}"></div>
         <div><label>開始日期</label><input id="i-start" type="date" value="${v.start || ''}"></div></div>
@@ -295,7 +295,9 @@ function renderSet() {
     <div class="list"><button class="lrow" id="set-ai"><span class="ci">📷</span><span class="lv big">收據 AI（Gemini）<small>${aiKey() ? '已設定金鑰' : RCPT_MODE === 'qr' ? '電子發票用 QR 就好；國外收據才需要' : '還沒設定・拍收據自動拆分類要用'}</small></span><span class="chev">›</span></button></div>
     <div class="sec">其他</div>
     <div class="list"><button class="lrow" id="set-shop"><span class="ci">🏪</span><span class="lv big">商店<small>${SHOPS().length} 家・記一筆時可以選</small></span><span class="chev">›</span></button>
-      <button class="lrow" id="set-me"><span class="ci">📱</span><span class="lv big">這支手機是誰的<small>${getMe() ? (getMe() === 'ben' ? 'Ben' : 'Sarah') : '還沒設定'}</small></span><span class="chev">›</span></button></div>
+      <button class="lrow" id="set-me"><span class="ci">📱</span><span class="lv big">這支手機是誰的<small>${getMe() ? esc(nm(getMe())) : '還沒設定'}・名字可以改</small></span><span class="chev">›</span></button>
+      <button class="lrow" id="set-pp"><span class="ci">👥</span><span class="lv big">誰在用<small>${peopleName()}</small></span><span class="chev">›</span></button>
+      ${slots().map(k => { return `<button class="lrow" data-sethair="${k}"><span class="ci cfig"><svg viewBox="-18 -58 36 62" aria-hidden="true">${charOf(k)}</svg></span><span class="lv big">${esc(nm(k))}的造型<small>${hairName(k)}</small></span><span class="chev">›</span></button>`; }).join('')}</div>
     <div class="sec">備份</div>
     <div class="list"><button class="lrow" id="set-bk"><span class="ci">💾</span><span class="lv big">匯出／匯入備份檔<small>${bkGet(BK.app + '-lastbackup') ? '上次匯出：' + bkDate(bkGet(BK.app + '-lastbackup')) : '還沒匯出過・換手機前一定要做'}</small></span><span class="chev">›</span></button></div>
     <p class="tray-hint">卡號只要記末四碼就好，不要輸入完整卡號或密碼。資料只存在這支手機。</p>`;
@@ -309,6 +311,8 @@ function renderSet() {
   $('#set-debt').onclick = () => openDebts(() => { closeSheet(); renderSet(); });
   $('#set-ai').onclick = () => editAI(() => { closeSheet(); renderSet(); });
   $('#set-me').onclick = () => askMe(() => { closeSheet(); renderSet(); });
+  $('#set-pp').onclick = () => pickPeople(() => { closeSheet(); renderSet(); });
+  document.querySelectorAll('[data-sethair]').forEach(b => b.onclick = () => pickHair(() => { closeSheet(); renderSet(); }, b.dataset.sethair));
   $('#set-csv').onclick = () => $('#csv-file').click();
   $('#set-exp').onclick = () => manageCats('expense');
   $('#set-inc').onclick = () => manageCats('income');
@@ -527,20 +531,59 @@ function editPromo(src) {
 //  「這支手機是誰的」存在 localStorage our-wallet-me（只在這支手機，不同步）
 //  db.stores：[{ id, name }]
 // ====================================================================
-const BY_NAME = { ben: 'Ben 記', sarah: 'Sarah 記', import: 'CSV 匯入', shortcut: '捷徑記帳' };
+// 朋友版：兩個人的名字存在 db.names（ben／sarah 只是內部代號）
+const defName = k => k === 'ben' ? 'Ben' : 'Sarah';   // 澳洲版：沒填名字就叫 Ben／Sarah
+const NAME_DEF = { get ben() { return defName('ben'); }, get sarah() { return defName('sarah'); } };
+const nm = k => { const v = db.names && db.names[k]; return v && v !== '男生' && v !== '女生' ? v : NAME_DEF[k]; };   // 舊版預設的「男生／女生」不顯示
+const slots = () => isSolo() ? ['ben'] : ['ben', 'sarah'];
+const peopleName = () => isSolo() ? '只有我' : '兩個人';
+function pickPeople(back) {
+  const opts = [[false, '兩個人', ['ben', 'sarah']], [true, '只有我', ['ben']]];
+  openSheet(`<div class="shead"><button class="txt" id="pp-back">‹ 返回</button><b>誰在用這個錢包？</b><span></span></div>
+    <div class="list">${opts.map(([solo, n, ks], i) => `<button class="lrow" data-pp="${i}"><span class="lv big">${n}</span>${isSolo() === solo ? '<span class="check">✓</span>' : ''}</button>`).join('')}</div>
+    <div class="card"><b>想要怎麼稱呼你？</b>${slots().map(k => { const v = (db.names || {})[k]; return `<label>${isSolo() ? '你的名字' : k === 'ben' ? '第一位' : '第二位'}</label><input id="pp-n-${k}" value="${esc(v && v !== '男生' && v !== '女生' ? v : '')}" placeholder="例如：${k === 'ben' ? 'Ben' : 'Sarah'}">`; }).join('')}
+      <div class="btns"><button id="pp-save">儲存名字</button></div></div>
+    <p class="hint">之後可以在 設定 › 誰在用 改。改了不會影響記過的帳。</p>`);
+  $('#pp-back').onclick = back;
+  $('#pp-save').onclick = () => { db.names = db.names || {}; slots().forEach(k => { db.names[k] = $('#pp-n-' + k).value.trim(); }); save(); renderMoney(); toast('名字存好了'); };
+  $('#sheet').querySelectorAll('[data-pp]').forEach(b => b.onclick = () => {
+    db.solo = opts[+b.dataset.pp][0]; if (db.solo && getMe() === 'sarah') setMe('ben');
+    save(); renderMoney(); toast('改好了'); pickPeople(back);
+  });
+}
+const BY_NAME = { import: 'CSV 匯入', shortcut: '捷徑記帳' };
+Object.defineProperty(BY_NAME, 'ben', { get: () => nm('ben') + ' 記', enumerable: true });
+Object.defineProperty(BY_NAME, 'sarah', { get: () => nm('sarah') + ' 記', enumerable: true });
 const ME_KEY = 'our-wallet-me';
 function getMe() { try { const v = localStorage.getItem(ME_KEY); return v === 'ben' || v === 'sarah' ? v : ''; } catch (e) { return ''; } }
 function setMe(v) { try { localStorage.setItem(ME_KEY, v); } catch (e) { } }
 function byOf(x) { if (!x) return ''; if (BY_NAME[x.by]) return x.by; return x.src ? 'import' : ''; }
 function byTag(x) { const k = byOf(x); return k ? `<em class="bytag by-${k}">${BY_NAME[k]}</em>` : ''; }
-const whoSvg = who => `<svg viewBox="-18 -58 36 62" aria-hidden="true">${who === 'ben' ? charBen() : charSarah()}</svg>`;
+const whoSvg = who => `<svg viewBox="-18 -58 36 62" aria-hidden="true">${charOf(who)}</svg>`;
 function askMe(next, back) {
   const cur = getMe();
   openSheet(`<div class="shead"><button class="txt" id="me-back">${back ? '‹ 返回' : '取消'}</button><b>這支手機是誰的？</b><span></span></div>
-    <p class="hint">選一次就好，之後在這支手機記的帳都會標上名字。之後可以在「設定」改。</p>
-    <div class="who2"><button data-me="ben" class="${cur === 'ben' ? 'on' : ''}">${whoSvg('ben')}Ben</button><button data-me="sarah" class="${cur === 'sarah' ? 'on' : ''}">${whoSvg('sarah')}Sarah</button></div>`);
-  $('#me-back').onclick = () => back ? back() : closeSheet();
-  $('#sheet').querySelectorAll('[data-me]').forEach(b => b.onclick = () => { setMe(b.dataset.me); toast(`這支手機是 ${b.dataset.me === 'ben' ? 'Ben' : 'Sarah'} 的`); next ? next() : closeSheet(); });
+    <p class="hint">在人像下面填想要怎麼稱呼你們，再點這支手機主人的人像。之後在這支手機記的帳都會標上名字，設定裡可以再改。</p>
+    <button class="lrow ppbtn" id="me-pp" type="button"><span class="lv big">誰在用：${peopleName()}</span><span class="chev">›</span></button>
+    <div class="who2${isSolo() ? ' solo' : ''}">${slots().map(k => `<div class="whocol"><button data-me="${k}" class="${cur === k ? 'on' : ''}">${whoSvg(k)}<span class="whonm">${esc(nm(k))}</span></button>
+      <input class="who-name" data-k="${k}" value="${esc((db.names && db.names[k]) || '')}" maxlength="12" placeholder="想要怎麼稱呼你？"></div>`).join('')}</div>
+    <div class="btns">${slots().map(k => `<button data-hairk="${k}" type="button">換${esc(nm(k))}的造型</button>`).join('')}</div>`);
+  const keepNames = () => { db.names = db.names || {}; $('#sheet').querySelectorAll('.who-name').forEach(i => { const v = i.value.trim(); if (v) db.names[i.dataset.k] = v; else delete db.names[i.dataset.k]; }); save(); };
+  $('#sheet').querySelectorAll('.who-name').forEach(i => i.oninput = () => { const s = i.parentNode.querySelector('.whonm'); if (s) s.textContent = i.value.trim() || NAME_DEF[i.dataset.k]; });
+  $('#me-back').onclick = () => { keepNames(); back ? back() : closeSheet(); };
+  $('#sheet').querySelectorAll('[data-hairk]').forEach(b => b.onclick = () => { keepNames(); pickHair(() => askMe(next, back), b.dataset.hairk); });
+  $('#me-pp').onclick = () => { keepNames(); pickPeople(() => askMe(next, back)); };
+  $('#sheet').querySelectorAll('[data-me]').forEach(b => b.onclick = () => { keepNames(); setMe(b.dataset.me); toast(`這支手機是 ${nm(b.dataset.me)} 的`); renderMoney(); next ? next() : closeSheet(); });
+}
+// 朋友版：髮型（v1.5 男生、女生的髮型放在同一個清單；選了哪一種，身體、衣服就跟著那一種）
+const ALL_HAIRS = () => [...Object.keys(GHAIRS).map(k => [k, 'f', GHAIRS[k].name]), ...Object.keys(HAIRS).map(k => [k, 'm', HAIRS[k].name])];
+const hairName = k => { const p = pOf(k); return (p.g === 'm' ? HAIRS : GHAIRS)[p.hair].name; };
+function pickHair(back, who = 'ben') {
+  const p = pOf(who);
+  openSheet(`<div class="shead"><button class="txt" id="h-back">‹ 返回</button><b>${esc(nm(who))}的造型</b><span></span></div>
+    <div class="hair4">${ALL_HAIRS().map(([k, g, n]) => `<button data-h="${k}" data-g="${g}" class="${p.hair === k && p.g === g ? 'on' : ''}"><svg viewBox="-18 -58 36 62" aria-hidden="true">${g === 'm' ? charBen(k) : charSarah(k)}</svg>${n}</button>`).join('')}</div>`);
+  $('#h-back').onclick = back;
+  $('#sheet').querySelectorAll('[data-h]').forEach(b => b.onclick = () => { db.people = db.people || {}; db.people[who] = { g: b.dataset.g, hair: b.dataset.h }; save(); renderMoney(); toast('換好了'); pickHair(back, who); });
 }
 const DEFAULT_SHOPS = ['Woolworths', 'Coles', 'ALDI', 'IGA', 'Costco', 'Kmart', 'Bunnings', 'Chemist Warehouse', 'Big W', 'Target'];
 function SHOPS() { if (!Array.isArray(db.stores)) db.stores = DEFAULT_SHOPS.map(name => ({ id: uid(), name })); return db.stores; }
