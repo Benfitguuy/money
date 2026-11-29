@@ -279,7 +279,8 @@ function renderSet() {
   const n = kind => catsOf(kind).length;
   $('#money-set').innerHTML = `
     ${typeof openSync === 'function' ? `<div class="sec">帳號同步</div>
-    <div class="list"><button class="lrow" id="set-sync"><span class="ci" style="background:#DDE6F5">☁️</span><span class="lv big">${syOn() ? '已登入' : '登入帳號'}<small>${syStatus()}</small></span><span class="chev">›</span></button></div>` : ''}
+    <div class="list"><button class="lrow" id="set-sync"><span class="ci" style="background:#DDE6F5">☁️</span><span class="lv big">${syOn() ? '已登入' : '登入帳號'}<small>${syStatus()}</small></span><span class="chev">›</span></button>
+      <button class="lrow" id="set-auto"><span class="ci" style="background:#FFF0C9">⚡</span><span class="lv big">Apple Pay 自動記帳<small>${(() => { try { return localStorage.getItem(BK.app + '-autotoken') ? '這支手機已經設定通行碼' : '付款時自動記一筆（要設定捷徑）'; } catch (e) { return ''; } })()}</small></span><span class="chev">›</span></button></div>` : ''}
     <div class="sec">帳戶</div>
     <div class="list"><button class="lrow" id="set-acct"><span class="ci">➕</span><span class="lv big">新增資產<small>信用卡、銀行、現金</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-asset"><span class="ci">🏦</span><span class="lv big">新增負債<small>房貸、車貸、信貸（可以連房子、車子一起記）</small></span><span class="chev">›</span></button></div>
@@ -304,6 +305,7 @@ function renderSet() {
     <p class="tray-hint">卡號只要記末四碼就好，不要輸入完整卡號或密碼。${typeof syOn === 'function' && syOn() ? '資料會自動同步到帳號。' : '資料只存在這支手機。'}</p>`;
   $('#set-acct').onclick = () => openAccount(null);
   if ($('#set-sync')) $('#set-sync').onclick = () => openSync(() => { closeSheet(); renderSet(); });   // v3.13
+  if ($('#set-auto')) $('#set-auto').onclick = () => openAuto(() => { closeSheet(); renderSet(); });   // v3.14
   $('#set-asset').onclick = () => openAssets(() => { closeSheet(); renderSet(); });
   $('#set-plan').onclick = () => openPlan(() => { closeSheet(); renderSet(); });
   $('#set-bk').onclick = () => openBackup(() => { closeSheet(); renderSet(); });
@@ -559,7 +561,21 @@ const ME_KEY = 'our-wallet-me';
 function getMe() { try { const v = localStorage.getItem(ME_KEY); return v === 'ben' || v === 'sarah' ? v : ''; } catch (e) { return ''; } }
 function setMe(v) { try { localStorage.setItem(ME_KEY, v); } catch (e) { } }
 function byOf(x) { if (!x) return ''; if (BY_NAME[x.by]) return x.by; return x.src ? 'import' : ''; }
-function byTag(x) { const k = byOf(x); return k ? `<em class="bytag by-${k}">${BY_NAME[k]}</em>` : ''; }
+function byTag(x) { const k = byOf(x); return (x && x.auto ? '<em class="bytag by-auto">⚡待確認</em>' : '') + (k ? `<em class="bytag by-${k}">${BY_NAME[k] || ''}</em>` : ''); }
+// v3.14 防重複：前後一天、同金額，而且是「自動記的」或「另一個人記的（店名對得上）」
+function findDup(d) {
+  const me = getMe(), gap = (a, b) => Math.abs((Date.parse(a) - Date.parse(b)) / 864e5);
+  const shop = (a, b) => { a = String(a || '').toLowerCase().trim(); b = String(b || '').toLowerCase().trim(); if (!a || !b) return true; const w = s => s.split(/\s+/)[0]; return a.includes(w(b)) || b.includes(w(a)); };
+  return db.expenses.find(z => z.type === 'expense' && Math.abs((+z.amount || 0) - d.amount) < 0.005 && gap(z.date, d.date) <= 1 && (z.auto || (z.by && z.by !== me && z.by !== 'import' && z.by !== 'shortcut' && shop(z.merchant, d.merchant))));
+}
+function askDup(z) {
+  const who = z.auto ? '⚡ Apple Pay 自動記的' : esc(nm(z.by)) + ' 記的';
+  $('#x-err').innerHTML = `<div class="dupbox">這筆看起來已經記過了：<br><b>${who}・${esc(z.merchant || '')} ${money(z.amount)}（${z.date}）</b>
+    <div class="btns"><button type="button" class="primary" id="dp-same">${z.auto ? '是同一筆（用這次填的取代它）' : '是同一筆（不用再記）'}</button><button type="button" id="dp-diff">不是，另外記一筆</button></div></div>`;
+  $('#x-err').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  $('#dp-same').onclick = () => { if (z.auto) { window.__dupReplace = z.id; window.__dupOK = true; $('#x-save').click(); } else { closeSheet(); toast('好，沒有重複記'); } };
+  $('#dp-diff').onclick = () => { window.__dupOK = true; $('#x-save').click(); };
+}
 const whoSvg = who => `<svg viewBox="-18 -58 36 62" aria-hidden="true">${charOf(who)}</svg>`;
 function askMe(next, back) {
   const cur = getMe();
@@ -956,14 +972,18 @@ function openExpense(x) {
       if (isExp && f.items.length) data.items = f.items;
       if (f.photo || hadPhoto) data.photo = true;
       const n = isExp && !other && f.mode !== 'split' && acc && acc.type === 'credit' && tc === HOME ? (+f.inst.n || 0) : 0;
-      const MANAGED = ['splits', 'share', 'owedTo', 'proj', 'inst', 'rc', 'id', 'cur', 'famt', 'rate', 'nocv', 'fxm', 'toAmt', 'items', 'photo'];
+      const MANAGED = ['splits', 'share', 'owedTo', 'proj', 'inst', 'rc', 'id', 'cur', 'famt', 'rate', 'nocv', 'fxm', 'toAmt', 'items', 'photo', 'auto'];   // v3.14 auto：存檔就算確認
       const keepOld = first ? Object.fromEntries(Object.entries(first).filter(([k]) => !MANAGED.includes(k) && !(k in data))) : { t: Date.now(), by: getMe() };
-      const id0 = first ? first.id : uid();
+      if (!first && isExp && n <= 1 && !window.__dupOK && typeof findDup === 'function') { const dup = findDup(data); if (dup) { askDup(dup); return; } }   // v3.14 防重複
+      const rp = window.__dupReplace || ''; window.__dupOK = false; window.__dupReplace = '';
+      if (rp) db.expenses = db.expenses.filter(z => z.id !== rp);
+      const id0 = first ? first.id : (rp || uid());
       db.expenses = db.expenses.filter(z => !oldIds.has(z.id));
       if (n > 1) {
         const g = (first && first.inst && first.inst.g) || uid(), fe = r2(+f.inst.fee || 0), tot = r2(amount + fe), per = r2(tot / n);
         for (let k = 0; k < n; k++) db.expenses.push({ ...keepOld, ...data, id: k === 0 ? id0 : uid(), amount: k < n - 1 ? per : r2(tot - per * (n - 1)), date: addMonthC(f.date, k), inst: { g, k: k + 1, n, total: amount, fee: fe } });
       } else db.expenses.push({ ...keepOld, ...data, id: id0 });
+      if (first && first.auto && first.card && data.acct) (db.cardMap = db.cardMap || {})[first.card] = data.acct;   // v3.14.1 記住這張卡是哪個帳戶
       if (f.photo) photoPut(id0, f.photo);
       if (data.merchant && !SHOPS().some(s => s.name.toLowerCase() === data.merchant.toLowerCase())) SHOPS().push({ id: uid(), name: data.merchant });   // 自己打的新商店加進清單
       save(); closeSheet(); moneyMonth = data.date.slice(0, 7); renderMoney(); toast(n > 1 ? `記好了，分 ${n} 期` : '記好了');
@@ -1694,9 +1714,10 @@ function dispo(month) {
 }
 let dashMon = 0;
 function dashCards() {
+  const AUTO = typeof autoCard === 'function' ? autoCard() : '';   // v3.14
   const d = new Date(), m = ymd(new Date(d.getFullYear(), d.getMonth() - dashMon, 1)).slice(0, 7), v = dispo(m), b = balanceSheet(), g = PLAN().goal;
   const ga = g.acct && acctOf(g.acct), gh = ga ? acctHome(ga) : 0, gp = +g.amt ? Math.min(100, Math.max(0, gh / g.amt * 100)) : 0;
-  return `<div class="card dash"><div class="dash-h"><b>${dashMon ? '上月' : '本月'}可支配餘額</b><span class="dseg"><button class="hx${dashMon ? '' : ' on'}" data-hx="m0">本月</button><button class="hx${dashMon ? ' on' : ''}" data-hx="m1">上月</button></span></div>
+  return AUTO + `<div class="card dash"><div class="dash-h"><b>${dashMon ? '上月' : '本月'}可支配餘額</b><span class="dseg"><button class="hx${dashMon ? '' : ' on'}" data-hx="m0">本月</button><button class="hx${dashMon ? ' on' : ''}" data-hx="m1">上月</button></span></div>
     <div class="dash-row"><div><b class="dbig ${v.left < 0 ? 'neg' : 'pos'}">${money(v.left)}</b>${v.left < 0 ? '<em class="dtag">透支</em>' : ''}</div>
       <div class="r"><small>收入</small><b class="pos">${money(v.inc)}</b><small>支出 ${money(v.out)}${v.emg ? `・備用金 ${money(v.emg)}` : ''}</small></div></div>
     ${+g.amt ? `<button class="hx dgoal" data-hx="plan"><span>🌟 夢想儲蓄 ${money(gh)} / ${money(+g.amt)}</span><span class="bar"><i style="width:${gp}%"></i></span></button>` : ''}</div>`;
