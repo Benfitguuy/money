@@ -655,7 +655,7 @@ function openBackup(back) {
   $('#bk-out').onclick = exportBackup;
   $('#bk-in').onclick = () => {
     const i = document.createElement('input'); i.type = 'file';      // 不限制副檔名：iPhone 有時會把 .json 變灰選不到
-    i.onchange = () => { const f = i.files && i.files[0]; if (f) f.text().then(t => askImport(t, false)); };
+    i.onchange = () => { const f = i.files && i.files[0]; if (f) f.text().then(t => (/^\uFEFF?\s*\{/.test(t) || typeof importAny !== 'function') ? askImport(t, false) : importAny(t)); };   // v3.12 選到 CSV 也行
     i.click();
   };
   if (undo) $('#bk-undo').onclick = () => { let j = null; try { j = JSON.parse(undo); } catch (e) { } if (j) askImport(j, true); else toast('救不回來，資料壞掉了'); };
@@ -1886,6 +1886,33 @@ function loanTerms(amt, rate, pay) {
 // ====================================================================
 const LAND = [[264, 44], [272, 65], [286, 71], [291, 93], [315, 109], [329, 121], [347, 137], [351, 156], [346, 172], [338, 184], [329, 197], [323, 213], [303, 216], [294, 223], [280, 217], [252, 216], [241, 210], [233, 200], [229, 191], [227, 184], [213, 196], [198, 183], [174, 175], [135, 180], [116, 190], [73, 197], [50, 193], [54, 172], [43, 140], [38, 128], [42, 115], [63, 106], [96, 99], [107, 84], [128, 68], [151, 71], [163, 70], [169, 55], [182, 48], [212, 53], [210, 71], [225, 79], [251, 86], [257, 56]];
 const SUN_XY = [338, 30], MOON_XY = [42, 30], POND_D = [3, 42], CAR_XY = [166, 171], PPL = [[72, 136], [98, 142]];   // v3.7b Ben：人往左下、車子到路的盡頭
+const SHOW_POND = false;   // v3.12 Ben：澳洲版不要水池（台灣版 friend_patch 改回 true）
+// v3.12 Ben：淨資產旁邊的小愛心＝塔斯馬尼亞（台灣版 friend_patch 改成 ''）
+const ISL_TAS = `<svg class="isl-tas" viewBox="-14 -14 28 28" aria-label="塔斯馬尼亞"><g transform="rotate(-6)">
+  <path d="M0 11 C-6 6 -12 2 -12 -4 C-12 -9 -8 -11.5 -4.5 -11.5 C-2.3 -11.5 -.8 -10.3 0 -8.6 C.8 -10.3 2.3 -11.5 4.5 -11.5 C8 -11.5 12 -9 12 -4 C12 2 6 6 0 11Z" fill="#E9D8B8" transform="translate(0,2)"/>
+  <path d="M0 11 C-6 6 -12 2 -12 -4 C-12 -9 -8 -11.5 -4.5 -11.5 C-2.3 -11.5 -.8 -10.3 0 -8.6 C.8 -10.3 2.3 -11.5 4.5 -11.5 C8 -11.5 12 -9 12 -4 C12 2 6 6 0 11Z" fill="#A8C98F" transform="translate(0,1)"/>
+  <path d="M0 11 C-6 6 -12 2 -12 -4 C-12 -9 -8 -11.5 -4.5 -11.5 C-2.3 -11.5 -.8 -10.3 0 -8.6 C.8 -10.3 2.3 -11.5 4.5 -11.5 C8 -11.5 12 -9 12 -4 C12 2 6 6 0 11Z" fill="#C3DFA8"/>
+  <circle cx="7" cy="-6.4" r="1" fill="#F6B6C8"/><circle cx="-7.6" cy="-7" r=".9" fill="#FBD98A"/><circle cx="1" cy="6.6" r=".9" fill="#F6B6C8"/>
+  </g><g class="tas-at" transform="translate(-7.2,1.4)"><g class="tas-hop h1"><g class="tas-wom" transform="scale(-.46,.46)">
+    <ellipse cx="0" cy="7.4" rx="9" ry="1.6" fill="#000" opacity=".12"/>
+    <rect x="-6.5" y="3.5" width="3" height="4" rx="1.4" fill="#7A5A44"/><rect x="3.5" y="3.5" width="3" height="4" rx="1.4" fill="#7A5A44"/>
+    <ellipse cx="0" cy="0" rx="9" ry="6.6" fill="#9A7658"/><ellipse cx="1" cy="2.2" rx="5.5" ry="3.4" fill="#B8977A" opacity=".7"/>
+    <circle cx="-6.6" cy="-3.6" r="4.6" fill="#9A7658"/>
+    <circle cx="-9" cy="-7.4" r="1.7" fill="#9A7658"/><circle cx="-4.6" cy="-7.8" r="1.7" fill="#9A7658"/><circle cx="-4.6" cy="-7.8" r=".8" fill="#E9B8A8"/>
+    <circle cx="-8" cy="-4.4" r=".75" fill="#2E2A2A"/><circle cx="-4.8" cy="-4.4" r=".75" fill="#2E2A2A"/>
+    <ellipse cx="-6.5" cy="-1.8" rx="2.1" ry="1.4" fill="#4A3A32"/><ellipse cx="-9.2" cy="-2.6" rx="1" ry=".6" fill="#F3A6A0" opacity=".7"/><ellipse cx="-3.8" cy="-2.6" rx="1" ry=".6" fill="#F3A6A0" opacity=".7"/></g></g></g><g class="tas-at" transform="translate(6.4,.8)"><g class="tas-hop h2"><g class="tas-dev" transform="scale(.46)">
+    <ellipse cx="0" cy="7.4" rx="9" ry="1.6" fill="#000" opacity=".12"/>
+    <path d="M7 1 Q12 -1 12.5 -4" stroke="#2F2A2C" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <rect x="-5.5" y="3" width="2.8" height="4.4" rx="1.3" fill="#2F2A2C"/><rect x="3" y="3" width="2.8" height="4.4" rx="1.3" fill="#2F2A2C"/>
+    <ellipse cx="1" cy="0" rx="8" ry="5.8" fill="#3A3436"/>
+    <path d="M-4.5 -2.2 Q-1 .4 2.6 -1.4 L2.8 .4 Q-1 2.4 -4.2 -.2Z" fill="#F4EEE6"/>
+    <circle cx="-5.2" cy="-4" r="4.6" fill="#3A3436"/>
+    <ellipse cx="-8.4" cy="-8" rx="1.7" ry="2.2" fill="#3A3436"/><ellipse cx="-8.4" cy="-7.8" rx=".9" ry="1.3" fill="#F2A3B3"/>
+    <ellipse cx="-2.2" cy="-8.2" rx="1.7" ry="2.2" fill="#3A3436"/><ellipse cx="-2.2" cy="-8" rx=".9" ry="1.3" fill="#F2A3B3"/>
+    <circle cx="-6.8" cy="-4.6" r=".95" fill="#fff"/><circle cx="-3.6" cy="-4.6" r=".95" fill="#fff"/>
+    <circle cx="-6.7" cy="-4.5" r=".55" fill="#1E1A1C"/><circle cx="-3.5" cy="-4.5" r=".55" fill="#1E1A1C"/>
+    <ellipse cx="-5.2" cy="-2.4" rx="1.1" ry=".7" fill="#F2A3B3"/><path d="M-6.6 -1.3 Q-5.2 -.3 -3.8 -1.3" stroke="#F2A3B3" stroke-width=".6" fill="none" stroke-linecap="round"/></g></g></g><g class="tas-ball"><circle r="1.15" fill="#F28C52"/><path d="M-1.1 0 H1.1" stroke="#FFF4EA" stroke-width=".45"/>
+    <animateMotion dur="1.6s" repeatCount="indefinite" path="M-3.2 -.6 Q0 -7.5 3 -.8 Q0 -7.5 -3.2 -.6" keyPoints="0;.5;1" keyTimes="0;.5;1" calcMode="spline" keySplines=".3 0 .7 1;.3 0 .7 1"/></g></svg>`;   // v3.12.2：Wombat（左，面向右）和 Devil（右，面向左）面對面玩球
 const landC = () => [LAND.reduce((s, p) => s + p[0], 0) / LAND.length, LAND.reduce((s, p) => s + p[1], 0) / LAND.length];
 const landInner = k => { const [cx, cy] = landC(); return LAND.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]); };
 function landPath(dy) {
