@@ -27,7 +27,7 @@ function autoEarned(p) {
   return { rows, total: rows.reduce((t, z) => t + z.pts, 0) };
 }
 const ptsBal = p => Math.round(((p.init || 0) + (p.log || []).reduce((s, l) => s + l.value, 0) + autoEarned(p).total) * 10) / 10;
-function expensePointsHint(f) {          // 記一筆時：這筆會累積哪些點數
+function expensePointsHint(f) {          // 記錄時：這筆會累積哪些點數
   const amt = parseFloat(f.amount); if (f.type !== 'expense' || !(amt > 0)) return '';
   const hits = PTS().filter(p => p.rule && p.rule.on && p.rule.rate > 0 && ruleMatch(p.rule, { ...f, type: 'expense' }) && f.date >= (p.rule.since || '0000'))
     .map(p => `${esc(p.airline)} +${num1(earnOf(p.rule, amt))} 點`);
@@ -278,10 +278,11 @@ const LOCKED = ['other', 'other_in', 'rebate'];          // 系統會用到，�
 function renderSet() {
   const n = kind => catsOf(kind).length;
   $('#money-set').innerHTML = `
+    ${typeof openSync === 'function' ? `<div class="sec">帳號同步</div>
+    <div class="list"><button class="lrow" id="set-sync"><span class="ci" style="background:#DDE6F5">☁️</span><span class="lv big">${syOn() ? '已登入' : '登入帳號'}<small>${syStatus()}</small></span><span class="chev">›</span></button></div>` : ''}
     <div class="sec">帳戶</div>
-    <div class="list"><button class="lrow" id="set-acct"><span class="ci">➕</span><span class="lv big">新增帳戶<small>信用卡、銀行、現金</small></span><span class="chev">›</span></button>
-      <button class="lrow" id="set-asset"><span class="ci">🏠</span><span class="lv big">新增資產<small>房子、車子、貸款（房貸、車貸、信貸）</small></span><span class="chev">›</span></button>
-      <button class="lrow" id="set-csv"><span class="ci">📄</span><span class="lv big">匯入 CSV 檔案<small>從原本的記帳 App 匯出的檔案</small></span><span class="chev">›</span></button></div>
+    <div class="list"><button class="lrow" id="set-acct"><span class="ci">➕</span><span class="lv big">新增資產<small>信用卡、銀行、現金</small></span><span class="chev">›</span></button>
+      <button class="lrow" id="set-asset"><span class="ci">🏦</span><span class="lv big">新增負債<small>房貸、車貸、信貸（可以連房子、車子一起記）</small></span><span class="chev">›</span></button></div>
     <div class="sec sec-fl"><span>🌼 分類</span>${FLOWERS(5, 26)}</div>
     <div class="list"><button class="lrow" id="set-inc"><span class="ci" style="background:#DCEBDA">💰</span><span class="lv big">收入分類<small>${n('income')} 個</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-exp"><span class="ci" style="background:#F6E3D6">🍴</span><span class="lv big">支出分類<small>${n('expense')} 個</small></span><span class="chev">›</span></button></div>
@@ -294,14 +295,15 @@ function renderSet() {
     <div class="sec">發票／收據</div>
     <div class="list"><button class="lrow" id="set-ai"><span class="ci">📷</span><span class="lv big">收據 AI（Gemini）<small>${aiKey() ? '已設定金鑰' : RCPT_MODE === 'qr' ? '電子發票用 QR 就好；國外收據才需要' : '還沒設定・拍收據自動拆分類要用'}</small></span><span class="chev">›</span></button></div>
     <div class="sec">其他</div>
-    <div class="list"><button class="lrow" id="set-shop"><span class="ci">🏪</span><span class="lv big">商店<small>${SHOPS().length} 家・記一筆時可以選</small></span><span class="chev">›</span></button>
+    <div class="list"><button class="lrow" id="set-shop"><span class="ci">🏪</span><span class="lv big">商店<small>${SHOPS().length} 家・記錄時可以選</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-me"><span class="ci">📱</span><span class="lv big">這支手機是誰的<small>${getMe() ? esc(nm(getMe())) : '還沒設定'}・名字可以改</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-pp"><span class="ci">👥</span><span class="lv big">誰在用<small>${peopleName()}</small></span><span class="chev">›</span></button>
       ${slots().map(k => { return `<button class="lrow" data-sethair="${k}"><span class="ci cfig"><svg viewBox="-18 -58 36 62" aria-hidden="true">${charOf(k)}</svg></span><span class="lv big">${esc(nm(k))}的造型<small>${hairName(k)}</small></span><span class="chev">›</span></button>`; }).join('')}</div>
-    <div class="sec">備份</div>
-    <div class="list"><button class="lrow" id="set-bk"><span class="ci">💾</span><span class="lv big">匯出／匯入備份檔<small>${bkGet(BK.app + '-lastbackup') ? '上次匯出：' + bkDate(bkGet(BK.app + '-lastbackup')) : '還沒匯出過・換手機前一定要做'}</small></span><span class="chev">›</span></button></div>
-    <p class="tray-hint">卡號只要記末四碼就好，不要輸入完整卡號或密碼。資料只存在這支手機。</p>`;
+    <div class="sec">匯入／匯出</div>
+    <div class="list"><button class="lrow" id="set-bk"><span class="ci">💾</span><span class="lv big">匯入／匯出<small>備份檔、從其他記帳 App 匯入 CSV・${bkGet(BK.app + '-lastbackup') ? '上次匯出：' + bkDate(bkGet(BK.app + '-lastbackup')) : '還沒匯出過・換手機前一定要做'}</small></span><span class="chev">›</span></button></div>
+    <p class="tray-hint">卡號只要記末四碼就好，不要輸入完整卡號或密碼。${typeof syOn === 'function' && syOn() ? '資料會自動同步到帳號。' : '資料只存在這支手機。'}</p>`;
   $('#set-acct').onclick = () => openAccount(null);
+  if ($('#set-sync')) $('#set-sync').onclick = () => openSync(() => { closeSheet(); renderSet(); });   // v3.13
   $('#set-asset').onclick = () => openAssets(() => { closeSheet(); renderSet(); });
   $('#set-plan').onclick = () => openPlan(() => { closeSheet(); renderSet(); });
   $('#set-bk').onclick = () => openBackup(() => { closeSheet(); renderSet(); });
@@ -313,7 +315,6 @@ function renderSet() {
   $('#set-me').onclick = () => askMe(() => { closeSheet(); renderSet(); });
   $('#set-pp').onclick = () => pickPeople(() => { closeSheet(); renderSet(); });
   document.querySelectorAll('[data-sethair]').forEach(b => b.onclick = () => pickHair(() => { closeSheet(); renderSet(); }, b.dataset.sethair));
-  $('#set-csv').onclick = () => pickFile(importAny);   // v3.12.3
   $('#set-exp').onclick = () => manageCats('expense');
   $('#set-inc').onclick = () => manageCats('income');
 }
@@ -324,7 +325,7 @@ function manageCats(kind) {
     <div class="flower-strip">${FLOWERS(9, 36)}</div>
     <div class="list">${list.map((c, n) => `<div class="lrow catm"><button class="cm-main" data-k="${c.k}">${catIcon(c.k)}<span class="lv big">${esc(c.name)}<small>${c.subs.length ? c.subs.length + ' 個子項目・' : ''}${used(c.k)} 筆</small></span></button>
       <span class="cm-grip" aria-hidden="true">≡</span></div>`).join('')}</div>
-    <p class="hint">🌷 點分類可以改名字、圖示、顏色、子項目。<b>久按一下再上下拖</b>可以排順序（記一筆時照這個順序）。</p>`);
+    <p class="hint">🌷 點分類可以改名字、圖示、顏色、子項目。<b>久按一下再上下拖</b>可以排順序（記錄時照這個順序）。</p>`);
   $('#m-close').onclick = () => { closeSheet(); renderMoney(); };
   $('#m-add').onclick = () => editCat(kind, null);
   let justDragged = 0;
@@ -602,7 +603,7 @@ function manageStores() {
   const use = shopUse();
   openSheet(`<div class="shead"><button class="txt" id="st-close">完成</button><b>商店</b><button class="txt strong" id="st-add">＋ 新增</button></div>
     <div class="list">${SHOPS().map(s => `<button class="lrow" data-id="${s.id}"><span class="ci">🏪</span><span class="lv big">${esc(s.name)}<small>${use[s.name.toLowerCase()] || 0} 筆</small></span><span class="chev">›</span></button>`).join('')}</div>
-    <p class="hint">記一筆時「商家」可以直接打字，打了新的商店會自動加進來。</p>`);
+    <p class="hint">記錄時「商家」可以直接打字，打了新的商店會自動加進來。</p>`);
   $('#st-close').onclick = () => { closeSheet(); renderMoney(); };
   $('#st-add').onclick = () => { const n = (prompt('新商店的名字') || '').trim(); if (!n) return;
     if (SHOPS().some(s => s.name.toLowerCase() === n.toLowerCase())) return toast('已經有這家了');
@@ -643,16 +644,18 @@ function openBackup(back) {
   if (typeof back === 'function') bkBack = back; else if (back !== undefined) bkBack = null;
   const last = bkGet(BK.app + '-lastbackup'), undo = bkGet(BK.app + '-before-import');
   let undoAt = ''; try { undoAt = undo ? JSON.parse(undo).exported : ''; } catch (e) { }
-  openSheet(`<h3>💾 備份</h3>
-    <p class="hint bk-hint">資料只存在這支手機，換手機、刪掉 App 就會不見。建議每個月匯出一次，存到「檔案」App（iCloud 雲碟）。換手機時，在新手機打開這個 App →「匯入備份檔」。${BK.hint || ''}</p>
+  openSheet(`<h3>💾 匯入／匯出</h3>
+    <p class="hint bk-hint">${typeof syOn === 'function' && syOn() ? '已經登入帳號，資料會自動同步；備份檔是多留一份保險，偶爾匯出一次就好。' : '資料只存在這支手機，換手機、刪掉 App 就會不見。建議登入帳號（設定最上面），或每個月匯出一次備份檔，存到「檔案」App（iCloud 雲碟）。' + (BK.hint || '')}</p>
     <div class="btns bkbtns">
       <button class="primary" id="bk-out">📤 匯出備份檔<small>${last ? '上次匯出：' + bkDate(last) : '還沒匯出過'}</small></button>
       <button id="bk-in">📥 匯入備份檔<small>會取代這支手機上現在的資料</small></button>
+      ${typeof importAny === 'function' ? '<button id="bk-csv">📄 從其他記帳 App 匯入<small>CSV 檔案（例如 DuoPurse 匯出的），會加進現在的資料</small></button>' : ''}
       ${undo ? `<button id="bk-undo">↩️ 救回匯入前的資料<small>${undoAt ? bkDate(undoAt) + ' 那時候的資料' : ''}</small></button>` : ''}
       <button id="bk-close">${bkBack ? '‹ 返回' : '關閉'}</button>
     </div>`);
   $('#bk-close').onclick = () => bkBack ? bkBack() : closeSheet();
   $('#bk-out').onclick = exportBackup;
+  if ($('#bk-csv')) $('#bk-csv').onclick = () => pickFile(importAny);   // v3.13.1
   $('#bk-in').onclick = () => {
     if (typeof pickFile === 'function') return pickFile(t => (/^\uFEFF?\s*\{/.test(t) || typeof importAny !== 'function') ? askImport(t, false) : importAny(t));   // v3.12.3
     const i = document.createElement('input'); i.type = 'file';      // 不限制副檔名：iPhone 有時會把 .json 變灰選不到
@@ -861,7 +864,7 @@ function openExpense(x) {
     const fee = +f.inst.fee || 0;
     const tac = f.type === 'transfer' && f.toAcct ? acur(f.toAcct) : '';
     openSheet(`
-      <div class="shead"><button class="txt" id="x-cancel">取消</button><b>${isNew ? '記一筆' : '修改這筆'}</b>${locked ? '<span class="muted">🔒</span>' : '<button class="txt strong" id="x-save">儲存</button>'}</div>
+      <div class="shead"><button class="txt" id="x-cancel">取消</button><b>${isNew ? '新增一筆記錄' : '修改這筆'}</b>${locked ? '<span class="muted">🔒</span>' : '<button class="txt strong" id="x-save">儲存</button>'}</div>
       ${locked ? `<div class="lockbar">🔒 這筆已經對帳，先鎖住了。<button class="txt strong" id="x-unlock">解除鎖定</button></div>` : ''}
       <div class="seg seg3 ttype">${[['expense', '支出'], ['income', '收入'], ['transfer', '轉帳']].map(([k, n]) =>
         `<button type="button" data-t="${k}" class="${k === f.type ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -1095,7 +1098,7 @@ function manageProjects(back) {
   const mon = ymd(new Date()).slice(0, 7);
   const act = PROJS().filter(p => !p.done), old = PROJS().filter(p => p.done);
   openSheet(`<div class="shead"><button class="txt" id="pm-close">完成</button><b>專案與預算</b><button class="txt strong" id="pm-add">＋ 新增</button></div>
-    <p class="hint">記一筆時選專案，就能分開看「平常生活費」和「旅遊、裝潢」各花多少。每個專案可以設預算：每個月一次，或整個專案一個總額。</p>
+    <p class="hint">記錄時選專案，就能分開看「平常生活費」和「旅遊、裝潢」各花多少。每個專案可以設預算：每個月一次，或整個專案一個總額。</p>
     <div class="buds">${act.map(p => `<button class="bud" data-id="${p.id}">${budgetBar(p, mon)}</button>`).join('')}</div>
     ${old.length ? `<div class="sec">已結束</div><div class="list">${old.map(p => `<button class="lrow" data-id="${p.id}"><span class="ci" style="background:#F1EEE6">${p.icon || '📁'}</span><span class="lv big">${esc(p.name)}<small>花了 ${money(projSpent({ ...p, per: 'total' }, mon))}</small></span><span class="chev">›</span></button>`).join('')}</div>` : ''}`);
   $('#pm-close').onclick = () => { closeSheet(); if (back) back(); else renderMoney(); };
@@ -1137,7 +1140,7 @@ function editProject(p, saved, back) {
       <label>預算（${curInfo(bc).sym}，不填＝不設預算）</label><input id="pe-bud" type="number" ${amtAttrsC(bc)} min="0" value="${v.budget || ''}" placeholder="例如：${curInfo(bc).dec ? '3000' : '50000'}">
       ${v.per === 'total' ? `<div class="row2"><div><label>開始（可以不填）</label><input id="pe-s" type="date" value="${v.start || ''}"></div><div><label>結束（可以不填）</label><input id="pe-e" type="date" value="${v.end || ''}"></div></div>
         <p class="hint">有填日期的話，只算這段期間的支出。</p>` : '<p class="hint">每個月 1 號重新算。</p>'}
-      ${!isNew && p.id !== PROJ_DAILY ? `<label class="check"><input type="checkbox" id="pe-done"${v.done ? ' checked' : ''}> 這個專案已經結束（記一筆時不再出現）</label>
+      ${!isNew && p.id !== PROJ_DAILY ? `<label class="check"><input type="checkbox" id="pe-done"${v.done ? ' checked' : ''}> 這個專案已經結束（記錄時不再出現）</label>
         <div class="btns"><button class="danger" id="pe-del">刪除這個專案</button></div><p class="hint">刪除後，記在這個專案的帳會回到「日常開銷」，帳不會被刪。</p>` : ''}
       <p class="err" id="pe-err"></p>`);
     const keep = () => { v.name = $('#pe-name').value; v.budget = $('#pe-bud').value; v.cur = $('#pe-cur').value; if ($('#pe-rate')) v.rate = $('#pe-rate').value; if ($('#pe-s')) { v.start = $('#pe-s').value; v.end = $('#pe-e').value; } if ($('#pe-done')) v.done = $('#pe-done').checked; };
@@ -1780,7 +1783,7 @@ function editLoan(asset, l, back) {
       <label>從哪個帳戶扣款</label>${acctSel('lo-acct', v.acct)}
       <div class="row2"><div><label>每月幾號扣</label><input id="lo-day" type="number" inputmode="numeric" min="1" max="31" value="${v.day}"></div><div><label>開始日期</label><input id="lo-start" type="date" value="${v.start}"></div></div>
       <div id="lo-prev"></div>
-      <p class="hint">到了每月扣款日，會自動在扣款帳戶記一筆支出（${LOAN_K[v.kind][0]}）。開始日期在以前的話，以前的每一期也會補記。</p>
+      <p class="hint">到了每月扣款日，會自動在扣款帳戶記下這筆支出（${LOAN_K[v.kind][0]}）。開始日期在以前的話，以前的每一期也會補記。</p>
       <p class="err" id="lo-err"></p>${isNew ? '' : '<div class="btns"><button class="danger" id="lo-del">刪除這筆貸款</button></div>'}`);
     const keep = () => { v.amount = $('#lo-amt').value; v.rate = $('#lo-rate').value; v.pay = $('#lo-pay').value; v.terms = $('#lo-terms').value; v.acct = $('#lo-acct').value; v.day = $('#lo-day').value; v.start = $('#lo-start').value; };
     const paint = () => { keep(); const i = loanInfo(v); $('#lo-prev').innerHTML = `${i.total ? `<div class="card"><div class="mbal" style="border:0;margin:0;padding:0"><span>還款進度</span><b>${i.paid}/${i.total} 期</b></div><span class="bar" style="display:block"><i style="width:${i.paid / i.total * 100}%"></i></span>
