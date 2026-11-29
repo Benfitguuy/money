@@ -1,6 +1,6 @@
 {
-  "name": "我們的錢包",
-  "short_name": "錢包",
+  "name": "錢包 澳洲版",
+  "short_name": "澳洲版",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
