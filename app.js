@@ -577,6 +577,25 @@ function subByName(catK, name) {
   return s.k;
 }
 
+// v3.12.3：讀使用者選的檔案（iPhone 要讀完才能清 input；讀不到要講）
+function readPicked(f, then, done) {
+  toast('讀取檔案中…');
+  const fail = err => { if (done) done(); toast('讀不到這個檔案' + (err && err.name ? '（' + err.name + '）' : '') + '。請先在「檔案」App 把它下載到 iPhone 上，再試一次'); };
+  try {
+    const r = new FileReader();
+    r.onload = () => { if (done) done(); try { then(String(r.result || '')); } catch (e) { console.error(e); toast('匯入時出錯了：' + (e && e.message || e)); } };
+    r.onerror = () => fail(r.error);
+    r.readAsText(f, 'utf-8');
+  } catch (e) { fail(e); }
+}
+// v3.12.3：每次新做一個檔案選擇器（放進畫面裡，選完、讀完才拿掉）
+function pickFile(then) {
+  const i = document.createElement('input'); i.type = 'file';
+  i.style.cssText = 'position:fixed;left:-1000px;top:0;opacity:0';
+  document.body.appendChild(i);
+  i.addEventListener('change', () => { const f = i.files && i.files[0]; if (f) readPicked(f, then, () => i.remove()); else i.remove(); });
+  i.click();
+}
 function importAny(text) {   // v3.12：CSV 或備份檔都可以，自己判斷
   const t = String(text || '').replace(/^\uFEFF/, '').trim();
   if (t[0] === '{' && typeof askImport === 'function') return askImport(t, false);
@@ -865,7 +884,7 @@ function bindMoney() {
   document.querySelectorAll('.st-kind button').forEach(b => b.onclick = () => { statKind = b.dataset.k; renderMoney(); });
   document.querySelectorAll('.st-by button').forEach(b => b.onclick = () => { statBy = b.dataset.b; renderMoney(); });
   $('#money-acct').onclick = e => { if (homeClick(e)) return; const b = e.target.closest('.arow'); if (b) openAccount(db.accounts.find(a => a.id === b.dataset.id)); };
-  $('#csv-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) f.text().then(importAny); };   // v3.12 不限副檔名
+  $('#csv-file').onchange = e => { const inp = e.target, f = inp.files && inp.files[0]; if (f) readPicked(f, importAny, () => { inp.value = ''; }); };   // v3.12.3 讀完才清
   $('#sheetwrap').addEventListener('click', e => { if (e.target.id === 'sheetwrap') closeSheet(); });
 }
 
