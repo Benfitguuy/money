@@ -622,6 +622,6 @@ body.th-money .island.night{background:linear-gradient(#27325A 0%,#3E4C80 40%,#8
 .ci.cfig{background:#F1EEE6;overflow:hidden}.ci.cfig svg{width:30px;height:52px;margin-top:10px}
 
 /* v3.12 淨資產旁邊的塔斯馬尼亞小愛心 */
-.isl-net b .isl-tas{width:64px;height:64px;vertical-align:-18px;margin-left:22px;display:inline-block}
+.isl-net b{position:relative}.isl-net b .isl-tas{width:64px;height:64px;position:absolute;right:6px;top:50%;margin-top:-34px}   /* v3.12.3 最右邊 */
 .isl-tas .tas-hop{animation:tasHop 1.6s ease-in-out infinite}.isl-tas .tas-hop.h2{animation-delay:-.8s}
 @keyframes tasHop{0%,100%{transform:translateY(0)}20%{transform:translateY(-1.6px)}40%{transform:translateY(0)}}
