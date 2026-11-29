@@ -632,3 +632,11 @@ body.th-money .island.night{background:linear-gradient(#27325A 0%,#3E4C80 40%,#8
 .bytag.by-auto{background:#FFF0C9;color:#9A6B12}
 .cprow{display:flex;gap:8px;align-items:center}.cprow input{flex:1;font-size:12px}
 .dupbox{background:#FFF6DC;border-radius:12px;padding:10px 12px;color:#5E4A12;font-size:14px;line-height:1.5}.dupbox .btns{margin-top:8px}
+
+/* v3.15 自動記帳步驟 */
+.austep{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #EEE}
+.austep .aun{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid #CFCFCF;display:flex;align-items:center;justify-content:center;font-weight:700;color:#888}
+.austep.ok .aun{background:#5BAE7E;border-color:#5BAE7E;color:#fff}
+.austep .aub{flex:1}.austep .aub b{display:block;margin-bottom:2px}.austep .aub .hint{margin:2px 0 8px}
+.austep button.sm{padding:8px 14px;font-size:14px;width:auto;display:inline-block}
+.aumore{margin-top:10px}.aumore summary{color:#6A6A6A;font-size:14px;padding:6px 0}
