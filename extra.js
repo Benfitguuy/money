@@ -280,12 +280,14 @@ function renderSet() {
   $('#money-set').innerHTML = `
     <div class="sec">帳戶</div>
     <div class="list"><button class="lrow" id="set-acct"><span class="ci">➕</span><span class="lv big">新增帳戶<small>信用卡、銀行、現金</small></span><span class="chev">›</span></button>
+      <button class="lrow" id="set-asset"><span class="ci">🏠</span><span class="lv big">新增資產<small>房子、車子、貸款（房貸、車貸、信貸）</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-csv"><span class="ci">📄</span><span class="lv big">匯入 CSV 檔案<small>從原本的記帳 App 匯出的檔案</small></span><span class="chev">›</span></button></div>
     <div class="sec sec-fl"><span>🌼 分類</span>${FLOWERS(5, 26)}</div>
     <div class="list"><button class="lrow" id="set-inc"><span class="ci" style="background:#DCEBDA">💰</span><span class="lv big">收入分類<small>${n('income')} 個</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-exp"><span class="ci" style="background:#F6E3D6">🍴</span><span class="lv big">支出分類<small>${n('expense')} 個</small></span><span class="chev">›</span></button></div>
     <div class="sec">專案・預算・借還款</div>
     <div class="list"><button class="lrow" id="set-proj"><span class="ci">📁</span><span class="lv big">專案與預算<small>${PROJS().length} 個專案・日常開銷、旅遊、裝潢…</small></span><span class="chev">›</span></button>
+      <button class="lrow" id="set-plan"><span class="ci">🌟</span><span class="lv big">預算與儲蓄計劃<small>日常開銷預算、夢想儲蓄、緊急備用金</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-debt"><span class="ci">🤝</span><span class="lv big">應收／應付<small>${(() => { const d = debtTotals(); return d.recv || d.pay ? `別人欠我 ${money(d.recv)}・我欠別人 ${money(d.pay)}` : '代墊、分帳、借錢'; })()}</small></span><span class="chev">›</span></button></div>
     <div class="sec">發票／收據</div>
     <div class="list"><button class="lrow" id="set-ai"><span class="ci">📷</span><span class="lv big">收據 AI（Gemini）<small>${aiKey() ? '已設定金鑰' : RCPT_MODE === 'qr' ? '電子發票用 QR 就好；國外收據才需要' : '還沒設定・拍收據自動拆分類要用'}</small></span><span class="chev">›</span></button></div>
@@ -296,6 +298,8 @@ function renderSet() {
     <div class="list"><button class="lrow" id="set-bk"><span class="ci">💾</span><span class="lv big">匯出／匯入備份檔<small>${bkGet(BK.app + '-lastbackup') ? '上次匯出：' + bkDate(bkGet(BK.app + '-lastbackup')) : '還沒匯出過・換手機前一定要做'}</small></span><span class="chev">›</span></button></div>
     <p class="tray-hint">卡號只要記末四碼就好，不要輸入完整卡號或密碼。資料只存在這支手機。</p>`;
   $('#set-acct').onclick = () => openAccount(null);
+  $('#set-asset').onclick = () => openAssets(() => { closeSheet(); renderSet(); });
+  $('#set-plan').onclick = () => openPlan(() => { closeSheet(); renderSet(); });
   $('#set-bk').onclick = () => openBackup(() => { closeSheet(); renderSet(); });
   $('#set-shop').onclick = () => manageStores();
   $('#set-proj').onclick = () => manageProjects(() => { closeSheet(); renderSet(); });
@@ -1140,6 +1144,7 @@ function homeExtras() {
 }
 function homeClick(e) {
   const b = e.target.closest('.hx'); if (!b) return false;
+  if (dashClick(b)) return true;
   const back = () => { closeSheet(); renderMoney(); };
   if (b.dataset.hx === 'proj') manageProjects();
   else if (b.dataset.hx === 'pj') openProject(PROJS().find(p => p.id === b.dataset.id), null, back);
@@ -1561,4 +1566,188 @@ function statFxCard() {
     .forEach(x => { const c = acur(x.acct); by[c] = (by[c] || 0) + x.amount; });
   const e = Object.entries(by); if (!e.length) return;
   $('#money-stat-body').insertAdjacentHTML('beforeend', `<div class="sec">沒換算的外幣支出（不在上面的總數裡）</div><div class="card">${e.map(([c, v]) => `<div class="mbal" style="border:0;margin:0 0 4px;padding:0"><span>${curInfo(c).name}</span><b>${moneyC(v, c)}</b></div>`).join('')}</div>`);
+}
+
+// ====================================================================
+// v3.2（2026-11-29，Ben）預算與儲蓄計劃、帳戶頁儀表（可支配餘額、資產負債概覽）、資產（房子、車子）＋貸款自動扣款
+//  db.plan = { dailyOn, dailyLimit, goal: { amt, acct }, emg: { mode: pct|amt, pct, amt, acct } }
+//  db.assets = [{ id, kind: house|car|other|none, name, value, loans: [{ id, kind, amount, rate, pay, acct, day, start, posted }] }]
+//  貸款：每個月扣款日自動記一筆支出（x.loan、x.lk＝第幾期）；l.posted＝已經記到第幾期（刪掉的那筆不會再補）
+// ====================================================================
+const PLAN = () => { const P = db.plan || (db.plan = {}); P.goal = P.goal || { amt: '', acct: '' }; P.emg = P.emg || { mode: 'pct', pct: 0, amt: '', acct: '' }; return P; };
+const ASSETS = () => db.assets || (db.assets = []);
+const ASSET_K = { house: ['🏠', '房子'], car: ['🚗', '車子'], other: ['💎', '其他資產'], none: ['📄', '只有貸款'] };
+const LOAN_K = { mortgage: ['房貸', '家用', '房貸'], car: ['車貸', '交通', '車貸'], credit: ['信貸', '其他', ''], personal: ['個人貸款', '其他', ''] };
+const allLoans = () => ASSETS().flatMap(a => (a.loans || []).map(l => ({ a, l })));
+function loanCat(l) {
+  const [, cn, sn] = LOAN_K[l.kind] || LOAN_K.personal, ex = catsOf('expense');
+  const c = ex.find(z => z.name === cn) || ex.find(z => z.k === 'other') || ex[0]; if (!c) return { cat: 'other', sub: '' };
+  let s = sn ? c.subs.find(z => z.name === sn) : null; if (sn && !s) { s = { k: uid() + sn, name: sn }; c.subs.push(s); }
+  return { cat: c.k, sub: s ? s.k : '' };
+}
+const loanDue = (l, k) => { const d = parseYmd(l.start), t = new Date(d.getFullYear(), d.getMonth() + k, 1);
+  t.setDate(Math.min(+l.day || 1, new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate())); return ymd(t); };
+function loanSched(l) {                       // 每一期：扣款日、金額、利息、本金、剩下多少（本息平均攤還）
+  const out = []; let bal = +l.amount || 0; const r = (+l.rate || 0) / 1200, pay = +l.pay || 0;
+  if (!l.start || !(pay > 0)) return out;
+  for (let k = 0; bal > 0.005 && k < 720; k++) {
+    const due = loanDue(l, k); if (due < l.start) continue;
+    const int = r2(bal * r); let pr = r2(pay - int); if (pr <= 0) break; if (pr > bal) pr = bal;
+    bal = r2(bal - pr); out.push({ due, amt: r2(pr + int), int, pr, bal });
+  }
+  return out;
+}
+function loanInfo(l) {
+  const s = loanSched(l), today = ymd(new Date()), paid = s.filter(z => z.due <= today).length;
+  return { s, paid, total: s.length, left: paid ? s[paid - 1].bal : +l.amount || 0, end: s.length ? s[s.length - 1].due : '', ok: !!s.length && s[s.length - 1].bal <= 0.005, int: r2(sumOf(s, z => z.int)) };
+}
+function postLoans() {                        // 到扣款日的自動記一筆
+  const today = ymd(new Date()); let n = 0;
+  for (const { l } of allLoans()) loanSched(l).forEach((s, i) => {
+    if (s.due > today || i + 1 <= (l.posted || 0)) return;
+    const c = loanCat(l);
+    db.expenses.push({ id: uid(), t: Date.now(), by: '', type: 'expense', amount: s.amt, cat: c.cat, sub: c.sub, acct: l.acct || '', date: s.due, merchant: '', note: `${LOAN_K[l.kind][0]} 第 ${i + 1} 期`, loan: l.id, lk: i + 1 });
+    l.posted = i + 1; n++;
+  });
+  if (n) save();
+}
+function balanceSheet() {
+  let as = 0, li = 0;
+  db.accounts.forEach(a => { const v = acctHome(a); if (v >= 0) as += v; else li -= v; });
+  ASSETS().forEach(a => { as += +a.value || 0; (a.loans || []).forEach(l => { li += loanInfo(l).left; }); });
+  return { as: r2(as), li: r2(li), net: r2(as - li) };
+}
+function dispo(month) {
+  const tx = db.expenses.filter(x => x.date.slice(0, 7) === month);
+  const inc = sumOf(tx.filter(x => txType(x) === 'income'), myAmt), out = sumOf(tx.filter(x => txType(x) === 'expense'), myAmt), e = PLAN().emg;
+  const emg = e.mode === 'amt' ? +e.amt || 0 : inc * (+e.pct || 0) / 100;
+  return { inc: r2(inc), out: r2(out), emg: r2(emg), left: r2(inc - out - emg) };
+}
+let dashMon = 0;
+function dashCards() {
+  const d = new Date(), m = ymd(new Date(d.getFullYear(), d.getMonth() - dashMon, 1)).slice(0, 7), v = dispo(m), b = balanceSheet(), g = PLAN().goal;
+  const ga = g.acct && acctOf(g.acct), gh = ga ? acctHome(ga) : 0, gp = +g.amt ? Math.min(100, Math.max(0, gh / g.amt * 100)) : 0;
+  return `<div class="card dash"><div class="dash-h"><b>${dashMon ? '上月' : '本月'}可支配餘額</b><span class="dseg"><button class="hx${dashMon ? '' : ' on'}" data-hx="m0">本月</button><button class="hx${dashMon ? ' on' : ''}" data-hx="m1">上月</button></span></div>
+    <div class="dash-row"><div><b class="dbig ${v.left < 0 ? 'neg' : 'pos'}">${money(v.left)}</b>${v.left < 0 ? '<em class="dtag">透支</em>' : ''}</div>
+      <div class="r"><small>收入</small><b class="pos">${money(v.inc)}</b><small>支出 ${money(v.out)}${v.emg ? `・備用金 ${money(v.emg)}` : ''}</small></div></div>
+    ${+g.amt ? `<button class="hx dgoal" data-hx="plan"><span>🌟 夢想儲蓄 ${money(gh)} / ${money(+g.amt)}</span><span class="bar"><i style="width:${gp}%"></i></span></button>` : ''}</div>
+    <div class="card dash"><div class="dash-h"><b>資產負債概覽</b><button class="txt strong hx" data-hx="assets">查看詳情 ›</button></div>
+      <div class="nw"><small>📈 淨資產</small><b class="${b.net < 0 ? 'neg' : 'pos'}">${money(b.net)}</b></div>
+      <div class="nw2"><div class="as"><small>總資產</small><b>${money(b.as)}</b></div><div class="li"><small>總負債</small><b>${money(b.li)}</b></div></div></div>`;
+}
+function dashClick(b) {
+  const k = b.dataset.hx;
+  if (k === 'm0' || k === 'm1') { dashMon = k === 'm1' ? 1 : 0; renderMoney(); return true; }
+  if (k === 'assets') { openAssets(); return true; }
+  if (k === 'plan') { openPlan(() => { closeSheet(); renderMoney(); }); return true; }
+  return false;
+}
+const acctSel = (id, sel) => `<select id="${id}"><option value="">不指定</option>${db.accounts.map(a => `<option value="${a.id}"${a.id === sel ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select>`;
+
+// ---- 預算與儲蓄計劃 ----
+function openPlan(back) {
+  const P = PLAN(), mon = ymd(new Date()).slice(0, 7), v = JSON.parse(JSON.stringify(P));
+  const draw = () => {
+    const inc = dispo(mon).inc, emgV = v.emg.mode === 'amt' ? +v.emg.amt || 0 : r2(inc * (+v.emg.pct || 0) / 100);
+    const ga = v.goal.acct && acctOf(v.goal.acct), gh = ga ? acctHome(ga) : 0;
+    openSheet(`<div class="shead"><button class="txt" id="pl-back">‹ 返回</button><b>預算與儲蓄計劃</b><button class="txt strong" id="pl-save">儲存</button></div>
+      <div class="card"><label class="check"><input type="checkbox" id="pl-don"${v.dailyOn ? ' checked' : ''}> 啟用日常開銷預算</label>
+        <p class="hint">關閉後不追蹤本月日常開銷上限與超支提醒；記帳仍算在「日常開銷」，並計入可支配餘額。</p>
+        ${v.dailyOn ? `<label>每個月上限（${CUR.sym}）</label><input id="pl-dl" type="number" ${amtAttrs()} value="${v.dailyLimit || ''}">` : ''}
+        <div class="mbal"><span>本月日常開銷支出</span><b>${money(projSpent(projInfo(PROJ_DAILY), mon))}</b></div></div>
+      <div class="card"><b>🌟 夢想儲蓄目標</b><label>目標金額（${CUR.sym}）</label><input id="pl-g" type="number" ${amtAttrs()} value="${v.goal.amt || ''}" placeholder="0">
+        <label>指定帳戶（這個帳戶的餘額＝已經存到的錢）</label>${acctSel('pl-ga', v.goal.acct)}
+        ${+v.goal.amt && ga ? `<div class="mbal"><span>已經存到</span><b class="pos">${money(gh)}（${Math.round(gh / v.goal.amt * 100)}%）</b></div>` : ''}</div>
+      <div class="card"><div class="acc-sec"><b>緊急備用金</b><b class="pos">${money(emgV)}／月</b></div>
+        <div class="seg seg2 emgm">${[['pct', '百分比 (%)'], ['amt', `固定金額 (${CUR.sym})`]].map(([k, n]) => `<button type="button" data-m="${k}" class="${v.emg.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+        ${v.emg.mode === 'pct' ? `<input id="pl-ep" type="range" min="0" max="20" step="1" value="${+v.emg.pct || 0}"><p class="hint" id="pl-epv">本月收入的 ${+v.emg.pct || 0}%</p>`
+          : `<label>每個月存多少</label><input id="pl-ea" type="number" ${amtAttrs()} value="${v.emg.amt || ''}">`}
+        <label>存放帳戶</label>${acctSel('pl-eac', v.emg.acct)}
+        <p class="hint">每個月從「可支配餘額」先扣掉這筆，當作要存起來的錢。</p></div>`);
+    const keep = () => { v.dailyOn = $('#pl-don').checked; if ($('#pl-dl')) v.dailyLimit = $('#pl-dl').value; v.goal.amt = $('#pl-g').value; v.goal.acct = $('#pl-ga').value;
+      if ($('#pl-ep')) v.emg.pct = +$('#pl-ep').value; if ($('#pl-ea')) v.emg.amt = $('#pl-ea').value; v.emg.acct = $('#pl-eac').value; };
+    $('#pl-don').onchange = () => { keep(); draw(); };
+    $('#sheet .emgm').onclick = e => { const b = e.target.closest('button'); if (!b) return; keep(); v.emg.mode = b.dataset.m; draw(); };
+    if ($('#pl-ep')) $('#pl-ep').oninput = () => { $('#pl-epv').textContent = `本月收入的 ${$('#pl-ep').value}%`; };
+    if ($('#pl-ep')) $('#pl-ep').onchange = () => { keep(); draw(); };
+    $('#pl-back').onclick = back;
+    $('#pl-save').onclick = () => {
+      keep(); db.plan = v;
+      const dp = projInfo(PROJ_DAILY); if (dp) { dp.per = 'month'; dp.budget = v.dailyOn ? (parseFloat(v.dailyLimit) || 0) : 0; }
+      save(); toast('已儲存'); back();
+    };
+  };
+  draw();
+}
+
+// ---- 資產與貸款 ----
+function openAssets(back) {
+  const b = balanceSheet(), done = back || (() => { closeSheet(); renderMoney(); });
+  openSheet(`<div class="shead"><button class="txt" id="as-close">${back ? '‹ 返回' : '完成'}</button><b>資產與負債</b><button class="txt strong" id="as-add">＋ 新增資產</button></div>
+    <div class="card"><div class="mbal" style="border:0;margin:0;padding:0"><span>淨資產</span><b class="${b.net < 0 ? 'neg' : 'pos'}">${money(b.net)}</b></div>
+      <div class="mbal"><span>總資產（帳戶＋房子車子）</span><b>${money(b.as)}</b></div><div class="mbal"><span>總負債（卡費＋貸款）</span><b class="neg">${money(b.li)}</b></div></div>
+    ${ASSETS().length ? ASSETS().map(a => `<button class="bud" data-id="${a.id}"><span class="bud-h"><span>${ASSET_K[a.kind][0]} ${esc(a.name)}</span><b>${a.kind === 'none' ? '' : money(+a.value || 0)}</b></span>
+      ${(a.loans || []).map(l => { const i = loanInfo(l); return `<small>${LOAN_K[l.kind][0]}：還剩 ${money(i.left)}・${i.paid}/${i.total} 期</small><span class="bar"><i style="width:${i.total ? i.paid / i.total * 100 : 0}%"></i></span>`; }).join('')}</button>`).join('')
+      : '<p class="empty">還沒有資產。按右上角「＋ 新增資產」加房子、車子，或只加一筆貸款（信貸、個人貸款）。</p>'}`);
+  $('#as-close').onclick = done;
+  $('#as-add').onclick = () => editAsset(null, () => openAssets(back));
+  $('#sheet').querySelectorAll('[data-id]').forEach(e => e.onclick = () => editAsset(ASSETS().find(a => a.id === e.dataset.id), () => openAssets(back)));
+}
+function editAsset(a, back) {
+  const isNew = !a, v = a ? { ...a } : { kind: 'house', name: '', value: '', loans: [] };
+  const draw = () => {
+    openSheet(`<div class="shead"><button class="txt" id="ae-back">‹ 返回</button><b>${isNew ? '新增資產' : '修改資產'}</b><button class="txt strong" id="ae-save">儲存</button></div>
+      <div class="seg aek">${Object.entries(ASSET_K).map(([k, [i, n]]) => `<button type="button" data-k="${k}" class="${v.kind === k ? 'on' : ''}">${i} ${n}</button>`).join('')}</div>
+      <label>名字</label><input id="ae-name" value="${esc(v.name)}" placeholder="${{ house: '例如：家、投資房', car: '例如：Toyota', other: '例如：黃金', none: '例如：銀行信貸' }[v.kind]}">
+      ${v.kind === 'none' ? '' : `<label>現在大概值多少（${CUR.sym}）</label><input id="ae-val" type="number" ${amtAttrs()} value="${v.value || ''}">`}
+      <div class="sec acc-sec"><span>貸款</span><button class="txt strong" id="ae-loan" type="button">＋ 新增貸款</button></div>
+      ${(v.loans || []).map((l, n) => { const i = loanInfo(l); return `<button class="bud" data-n="${n}"><span class="bud-h"><span>${LOAN_K[l.kind][0]}<small>${+l.rate || 0}%・每月 ${money(+l.pay || 0)}・${+l.day} 號扣</small></span><b class="neg">${money(i.left)}</b></span>
+        <span class="bar"><i style="width:${i.total ? i.paid / i.total * 100 : 0}%"></i></span><small class="muted">已還 ${i.paid}/${i.total} 期${i.end ? `・預計 ${i.end.slice(0, 7).replace('-', '/')} 還清` : ''}</small></button>`; }).join('') || '<p class="hint">沒有貸款就不用加。</p>'}
+      <p class="err" id="ae-err"></p>${isNew ? '' : '<div class="btns"><button class="danger" id="ae-del">刪除這個資產</button></div><p class="hint">刪除後貸款不再自動扣款；已經記的帳會留著。</p>'}`);
+    const keep = () => { v.name = $('#ae-name').value.trim(); v.value = $('#ae-val') ? parseFloat($('#ae-val').value) || 0 : 0; };
+    const commit = () => { keep(); if (!v.name) v.name = ASSET_K[v.kind][1]; if (isNew && !a) { a = { id: uid(), ...v }; ASSETS().push(a); } else Object.assign(a, v); v.loans = a.loans = a.loans || []; save(); };
+    $('#sheet .aek').onclick = e => { const b = e.target.closest('button'); if (!b) return; keep(); v.kind = b.dataset.k; draw(); };
+    $('#ae-back').onclick = back;
+    $('#ae-save').onclick = () => { commit(); toast('已儲存'); back(); };
+    $('#ae-loan').onclick = () => { commit(); editLoan(a, null, () => editAsset(a, back)); };
+    $('#sheet').querySelectorAll('[data-n]').forEach(b => b.onclick = () => { commit(); editLoan(a, a.loans[+b.dataset.n], () => editAsset(a, back)); });
+    if ($('#ae-del')) $('#ae-del').onclick = () => { $('#ae-del').outerHTML = '<button class="danger" id="ae-del2">確定刪除</button>';
+      $('#ae-del2').onclick = () => { db.assets = ASSETS().filter(z => z !== a); save(); toast('已刪除'); back(); }; };
+  };
+  draw();
+}
+function editLoan(asset, l, back) {
+  const isNew = !l;
+  const v = l ? { ...l } : { kind: { house: 'mortgage', car: 'car' }[asset.kind] || 'credit', amount: '', rate: '', pay: '', acct: (db.accounts.find(z => z.type === 'bank') || {}).id || '', day: 1, start: ymd(new Date()) };
+  const draw = () => {
+    openSheet(`<div class="shead"><button class="txt" id="lo-back">‹ 返回</button><b>${isNew ? '新增貸款' : '修改貸款'}</b><button class="txt strong" id="lo-save">儲存</button></div>
+      <div class="seg lok">${Object.entries(LOAN_K).map(([k, [n]]) => `<button type="button" data-k="${k}" class="${v.kind === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <div class="row2"><div><label>貸了多少（${CUR.sym}）</label><input id="lo-amt" type="number" ${amtAttrs()} value="${v.amount}"></div><div><label>年利率（%）</label><input id="lo-rate" type="number" inputmode="decimal" step="0.01" value="${v.rate}" placeholder="例如：6.2"></div></div>
+      <label>每月付多少（${CUR.sym}）</label><input id="lo-pay" type="number" ${amtAttrs()} value="${v.pay}">
+      <label>從哪個帳戶扣款</label>${acctSel('lo-acct', v.acct)}
+      <div class="row2"><div><label>每月幾號扣</label><input id="lo-day" type="number" inputmode="numeric" min="1" max="31" value="${v.day}"></div><div><label>開始日期</label><input id="lo-start" type="date" value="${v.start}"></div></div>
+      <div id="lo-prev"></div>
+      <p class="hint">到了每月扣款日，會自動在扣款帳戶記一筆支出（${LOAN_K[v.kind][0]}）。開始日期在以前的話，以前的每一期也會補記。</p>
+      <p class="err" id="lo-err"></p>${isNew ? '' : '<div class="btns"><button class="danger" id="lo-del">刪除這筆貸款</button></div>'}`);
+    const keep = () => { v.amount = $('#lo-amt').value; v.rate = $('#lo-rate').value; v.pay = $('#lo-pay').value; v.acct = $('#lo-acct').value; v.day = $('#lo-day').value; v.start = $('#lo-start').value; };
+    const paint = () => { keep(); const i = loanInfo(v); $('#lo-prev').innerHTML = `${i.total ? `<div class="card"><div class="mbal" style="border:0;margin:0;padding:0"><span>還款進度</span><b>${i.paid}/${i.total} 期</b></div><span class="bar" style="display:block"><i style="width:${i.paid / i.total * 100}%"></i></span>
+        <div class="mbal"><span>還剩本金</span><b class="neg">${money(i.left)}</b></div><div class="mbal"><span>預計還清</span><b>${i.end.slice(0, 7).replace('-', '/')}</b></div><div class="mbal"><span>總利息約</span><b>${money(i.int)}</b></div></div>`
+        : +v.pay && +v.amount ? '<p class="err">每月付的錢比利息還少，永遠還不完，請檢查金額和利率。</p>' : ''}`; };
+    paint();
+    $('#sheet .lok').onclick = e => { const b = e.target.closest('button'); if (!b) return; keep(); v.kind = b.dataset.k; draw(); };
+    ['#lo-amt', '#lo-rate', '#lo-pay', '#lo-day', '#lo-start'].forEach(s => { $(s).oninput = paint; });
+    $('#lo-back').onclick = back;
+    $('#lo-save').onclick = () => {
+      keep(); const err = m => { $('#lo-err').textContent = m; };
+      if (!(+v.amount > 0)) return err('請填貸了多少'); if (!(+v.pay > 0)) return err('請填每月付多少'); if (!v.start) return err('請選開始日期');
+      if (!(+v.day >= 1 && +v.day <= 31)) return err('扣款日要是 1–31');
+      const data = { kind: v.kind, amount: +v.amount, rate: +v.rate || 0, pay: +v.pay, acct: v.acct, day: +v.day, start: v.start };
+      if (!loanSched(data).length) return err('每月付的錢比利息還少，請檢查');
+      if (isNew) asset.loans.push({ id: uid(), posted: 0, ...data }); else Object.assign(l, data);
+      save(); postLoans(); toast('已儲存'); back();
+    };
+    if ($('#lo-del')) $('#lo-del').onclick = () => { $('#lo-del').outerHTML = '<button class="danger" id="lo-del2">確定刪除（已記的帳會留著）</button>';
+      $('#lo-del2').onclick = () => { asset.loans = asset.loans.filter(z => z !== l); save(); toast('已刪除'); back(); }; };
+  };
+  draw();
 }
