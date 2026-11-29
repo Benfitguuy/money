@@ -560,3 +560,15 @@ body.th-money .island{background:linear-gradient(#BFE2F4 0%,#DCF0F4 42%,#F4FAF6 
 #sheet .sprow .sh-who{text-align:left}
 .rcrow b{font-size:15px}
 .btns button:disabled{opacity:.45}
+
+/* v3.1 多幣別、發票 */
+.curbtn{font-size:22px;color:var(--muted);font-weight:800;background:var(--soft);border-radius:12px;padding:4px 10px;display:flex;align-items:baseline;gap:2px}
+.curbtn small{font-size:11px}
+.scanrow{display:flex;gap:8px;justify-content:center;align-items:center;margin:-2px 0 10px;flex-wrap:wrap}
+.scanbtn{padding:7px 14px;border-radius:16px;background:#EEF4EF;color:#4E7F55;font-size:14px;font-weight:700}
+.itrow{gap:8px}.itrow .lv.big{font-size:15px}
+.itcat{flex:none;max-width:48%;display:flex;align-items:center;gap:4px;background:var(--soft);border-radius:12px;padding:6px 8px;font-size:13px;text-align:left}
+.grow{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:15px}.grow .ci{flex:none}.grow span{flex:1}.grow b{font-size:16px}
+.rcimg{display:block;width:100%;border-radius:12px;margin-top:8px}
+.seg.fxm button.on,.seg.pefx button.on{border-color:#6E9478;background:#EEF4EF;font-weight:700}
+.seg button:disabled{opacity:.35}
