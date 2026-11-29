@@ -646,6 +646,7 @@ function importCSV(text) {
       else if (!i.cat) x = { ...base, type: 'adjust', amount: i.local, cat: 'adjust' };
       else { const k = catByName(i.cat, 'expense'); x = { ...base, type: 'expense', amount: i.amt, cat: k, sub: subByName(k, i.sub) }; }
       db.expenses.push(x); n++;
+      if (x.type === 'expense') { const a = db.expenses.findIndex(z => z.auto && Math.abs((+z.amount || 0) - x.amount) < 0.005 && Math.abs((Date.parse(z.date) - Date.parse(x.date)) / 864e5) <= 1); if (a >= 0) db.expenses.splice(a, 1); }   // v3.14
     }
     save(); toast(`匯入了 ${n} 筆`);
     reconcileAccounts();
