@@ -604,3 +604,19 @@ body.th-money .island.night{background:linear-gradient(#27325A 0%,#3E4C80 40%,#8
 
 /* v3.8 拿掉健身器材；烏魯魯 */
 .uluru.dusk{filter:saturate(1.35) brightness(1.05)}.island.night .uluru{filter:brightness(.62) saturate(.9)}
+
+/* 朋友版 */
+.whocol{display:flex;flex-direction:column;gap:6px}
+.whocol button{width:100%}
+.who-name{text-align:center;font-weight:700}
+.hair4{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.hair4 button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 0;border-radius:18px;background:#fff;border:2px solid #E7E6E1;font-size:15px;font-weight:700}
+.hair4 button.on{border-color:#6E9478;background:#EEF4EF}.hair4 svg{width:60px;height:104px}
+
+/* v1.4 誰在用 */
+.who2.solo{grid-template-columns:1fr;max-width:220px;margin-left:auto;margin-right:auto}
+.ppbtn{width:100%;margin-top:6px;border-radius:14px;background:#fff}
+.ppfig{display:flex;gap:2px;width:64px;justify-content:center;flex:none}.ppfig svg{width:28px;height:48px}
+
+/* v1.6 設定裡造型那一行用自己的人像 */
+.ci.cfig{background:#F1EEE6;overflow:hidden}.ci.cfig svg{width:30px;height:52px;margin-top:10px}
