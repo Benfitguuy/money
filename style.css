@@ -625,3 +625,10 @@ body.th-money .island.night{background:linear-gradient(#27325A 0%,#3E4C80 40%,#8
 .isl-net b{position:relative}.isl-net b .isl-tas{width:64px;height:64px;position:absolute;right:6px;top:50%;margin-top:-34px}   /* v3.12.3 最右邊 */
 .isl-tas .tas-hop{animation:tasHop 1.6s ease-in-out infinite}.isl-tas .tas-hop.h2{animation-delay:-.8s}
 @keyframes tasHop{0%,100%{transform:translateY(0)}20%{transform:translateY(-1.6px)}40%{transform:translateY(0)}}
+
+/* v3.14 Apple Pay 自動記帳 */
+.autopend{display:block;width:100%;text-align:left;background:#FFF6DC;border:1px solid #F2D58A;color:#7A5A12;margin-bottom:10px}
+.autopend b{display:block;font-size:15px}.autopend small{display:block;font-size:12px;opacity:.8;margin-top:2px}
+.bytag.by-auto{background:#FFF0C9;color:#9A6B12}
+.cprow{display:flex;gap:8px;align-items:center}.cprow input{flex:1;font-size:12px}
+.dupbox{background:#FFF6DC;border-radius:12px;padding:10px 12px;color:#5E4A12;font-size:14px;line-height:1.5}.dupbox .btns{margin-top:8px}
