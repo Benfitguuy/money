@@ -528,3 +528,35 @@ body.th-money .island{background:linear-gradient(#BFE2F4 0%,#DCF0F4 42%,#F4FAF6 
 .bkbtns button{display:flex;flex-direction:column;align-items:center;gap:2px}
 .bkbtns button small{font-size:12px;font-weight:600;opacity:.7}
 .bk-info{line-height:1.7;margin:4px 0 0}
+
+/* v3.0 多分類、分帳、分期、專案預算、對帳 */
+.lvbtn{flex:1;background:none;border:0;padding:0;font:inherit;color:inherit;justify-content:flex-end}
+.xtag{flex:none;font-style:normal;font-size:10px;font-weight:700;padding:1px 6px;border-radius:7px;background:#F3EAD8;color:#9A7A45;margin-left:4px}
+.xtag.rc{background:#E3EFE3;color:#4E7F55}
+.xtn{display:flex;align-items:center;flex-wrap:wrap;gap:2px}
+.xrow b small.tot{display:block;font-size:11px;font-weight:600;color:var(--muted);text-align:right;background:none;padding:0}
+.xrow>b{text-align:right}
+.sprow{gap:8px}.sprow .lvbtn{justify-content:flex-start;text-align:left}
+#sheet .sprow input{width:auto;flex:1;min-width:0;padding:8px 10px}
+#sheet .sprow .sp-amt,#sheet .sprow .sh-amt{flex:none;width:110px;text-align:right}
+.sp-del{flex:none;width:30px;height:30px;border-radius:15px;background:var(--soft);color:var(--muted);font-size:14px}
+.instgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+.instgrid button,.iconpick button{padding:10px 0;border-radius:12px;background:var(--soft);border:2px solid transparent;font-size:14px}
+.instgrid button.on,.iconpick button.on{border-color:#6E9478;background:#EEF4EF;font-weight:700}
+.iconpick{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.iconpick button{font-size:22px;padding:6px 0}
+.seg.ddir button.on,.seg.shmode button.on,.seg.peper button.on,.seg.ttype button.on{border-color:#6E9478;background:#EEF4EF;font-weight:700}
+.buds{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.bud{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.bud.solo{margin:8px 0}
+.bud-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:16px;font-weight:700}
+.bud-h small{font-size:11px;color:var(--muted);margin-left:6px;font-weight:600}
+.bud .bar{display:block}.bud>small{font-size:12px}
+.debtcard{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font-size:14px}.debtcard span:nth-child(2){flex:1;text-align:right}
+.projbar{margin:0 12px 10px}.projbar select{width:100%;font:inherit;font-size:15px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+.monnav{display:flex;align-items:center;justify-content:center;gap:16px;margin:6px 0}
+.lockbar{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#FFF4DA;color:#8A6A1E;border-radius:12px;padding:8px 12px;font-size:14px;margin-bottom:8px}
+#sheet label.rcrow{display:flex;margin:0;color:var(--text);font-size:16px}
+#sheet .rcrow input[type=checkbox]{width:22px;height:22px;padding:0;flex:none;-webkit-appearance:checkbox;appearance:checkbox;accent-color:#6E9478;margin:0}
+#sheet .sprow .sh-who{text-align:left}
+.rcrow b{font-size:15px}
+.btns button:disabled{opacity:.45}
