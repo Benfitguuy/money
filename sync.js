@@ -137,7 +137,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('online', () => syncNow(false));
 window.addEventListener('focus', () => syncNow(false));
 // 關掉編輯視窗後，補做剛剛延後的同步
-(() => { const c = closeSheet; window.closeSheet = closeSheet = function () { c.apply(this, arguments); if (SY.again) { SY.again = false; syLater(500); } }; })();
+(() => { const c = closeSheet; window.closeSheet = closeSheet = function () { c.apply(this, arguments); if (SY.again || syOn()) { SY.again = false; syLater(SY.again ? 500 : 800); } }; })();   // v3.14 關掉視窗就同步一次（順便收 Apple Pay）
 
 // ---------- 登入畫面 ----------
 function syStatus() {
@@ -238,3 +238,106 @@ setTimeout(async () => {
   if (syOn()) syncNow(false);
   else if (!SY.st().skip && $('#sheetwrap').hidden) openSync();
 }, 900);
+
+// ====================================================================
+// v3.14 Apple Pay 自動記帳（2026-11-29，Ben）
+//  iPhone「捷徑」自動化：用 Apple Pay 付款時 → 呼叫 Supabase 的 wallet_inbox_add（帶這支手機的通行碼 token）
+//  → 錢包同步時把 wallet_inbox 裡的拿進來，變成「⚡ 自動記・待確認」的支出（id＝ib_<inbox id>，兩支手機拿到同一筆也只會有一筆）
+//  token 存在 wallet_tokens（每支手機一個，記著是誰的手機）；SQL：工具/supabase_v314.sql
+// ====================================================================
+const autoParse = s => { const t = String(s || '').replace(/[^\d.,-]/g, ''); const n = parseFloat(/,\d{2}$/.test(t) && !/\./.test(t) ? t.replace(',', '.') : t.replace(/,/g, '')); return isNaN(n) ? 0 : Math.abs(n); };
+const autoKey = () => BK.app + '-autotoken';
+function autoAcct(card) {   // v3.14.1：先看記住的對應；對到兩個以上（例如兩張 Amex）就留空，讓人選一次之後記住
+  const c = String(card || '').toLowerCase().trim(); if (!c) return '';
+  const map = db.cardMap || {}; if (map[card] && acctOf(map[card])) return map[card];
+  const exact = db.accounts.filter(z => (z.name || '').toLowerCase().trim() === c); if (exact.length === 1) return exact[0].id;
+  const words = c.split(/[^a-z0-9\u4e00-\u9fff]+/).filter(w => w.length > 1);
+  const hit = db.accounts.filter(z => { const n = (z.name || '').toLowerCase().trim(); return n && (c === n || c.includes(n) || n.includes(c) || (z.last4 && c.includes(z.last4)) || words.some(w => w.length > 2 && n.includes(w))); });
+  return hit.length === 1 ? hit[0].id : '';
+}
+function autoCat(merchant) {
+  const m = String(merchant || '').toLowerCase().trim();
+  if (m) { const prev = [...db.expenses].reverse().find(z => z.type === 'expense' && !z.auto && (z.merchant || '').toLowerCase().trim() === m && z.cat); if (prev) return { cat: prev.cat, sub: prev.sub || '' }; }
+  return { cat: 'other', sub: '' };
+}
+const dayGap = (a, b) => Math.abs((Date.parse(a) - Date.parse(b)) / 864e5);
+const sameShop = (a, b) => { a = String(a || '').toLowerCase().trim(); b = String(b || '').toLowerCase().trim(); if (!a || !b) return true; const w = s => s.split(/\s+/)[0]; return a.includes(w(b)) || b.includes(w(a)); };
+async function syInbox() {
+  if (!syOn()) return 0;
+  let rows; try { rows = await sbRestT('wallet_inbox', 'GET', '?app=eq.' + encodeURIComponent(BK.app) + '&select=*&order=id'); } catch (e) { return 0; }
+  if (!rows || !rows.length) return 0;
+  let n = 0;
+  for (const r of rows) {
+    const id = 'ib_' + r.id, amount = autoParse(r.amount);
+    if (!(amount > 0) || db.expenses.some(z => z.id === id)) continue;
+    const date = ymd(new Date(r.at)), merchant = String(r.merchant || '').trim();
+    // 已經有人手動記過同一筆（同金額、前後一天、店名對得上）→ 不再加
+    if (db.expenses.some(z => z.type === 'expense' && !z.auto && Math.abs((+z.amount || 0) - amount) < 0.005 && dayGap(z.date, date) <= 1 && sameShop(z.merchant, merchant))) continue;
+    const g = autoCat(merchant);
+    db.expenses.push({ id, type: 'expense', amount, cat: g.cat, sub: g.sub, acct: autoAcct(r.card), toAcct: '', plan: '', date, merchant, note: '', card: String(r.card || '').trim(), t: Date.parse(r.at) || Date.now(), by: r.by || 'shortcut', auto: true });
+    n++;
+  }
+  try { await sbRestT('wallet_inbox', 'DELETE', '?id=in.(' + rows.map(r => r.id).join(',') + ')', null, 'return=minimal'); } catch (e) { }
+  if (n) { save(); try { if (typeof renderMoney === 'function' && $('#sheetwrap').hidden) renderMoney(); } catch (e) { } toast(`⚡ 自動記了 ${n} 筆 Apple Pay，記得確認分類`); }
+  return n;
+}
+// 通用版 REST（指定表）
+async function sbRestT(table, method, query, body, prefer) {
+  for (let i = 0; i < 2; i++) {
+    const tok = await syToken(i > 0);
+    const r = await fetch(SB_URL + '/rest/v1/' + table + query, { method, headers: { apikey: SB_KEY, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json', Prefer: prefer || 'return=representation' }, body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 401 && i === 0) continue;
+    const j = r.status === 204 ? null : await r.json().catch(() => null);
+    if (!r.ok) throw Object.assign(new Error((j && (j.message || j.hint)) || ('HTTP ' + r.status)), { code: r.status });
+    return j;
+  }
+}
+// 同步完順便收件匣
+(() => { const s = syncNow; window.syncNow = syncNow = async function (manual) { await s(manual); if (syOn() && $('#sheetwrap').hidden) { const n = await syInbox(); if (n) syLater(1500); } }; })();
+
+// ---- 待確認清單 ----
+const autoList = () => db.expenses.filter(z => z.auto).sort((a, b) => (b.t || 0) - (a.t || 0));
+function autoCard() {
+  const L = autoList(); if (!L.length) return '';
+  return `<button class="card autopend" id="auto-pend"><b>⚡ ${L.length} 筆 Apple Pay 自動記的帳待確認</b><small>點一下補分類、帳戶；確認後就不會再顯示</small></button>`;
+}
+function openPending() {
+  const L = autoList();
+  if (!L.length) { closeSheet(); renderMoney(); return; }
+  openSheet(`<div class="shead"><button class="txt" id="ap-close">完成</button><b>⚡ 待確認</b><span></span></div>
+    <p class="hint">Apple Pay 付款時自動記的。點一筆打開，改好分類、帳戶後按「儲存」就算確認了。重複的直接刪掉。</p>
+    <div class="list">${L.map(x => `<button class="lrow" data-ap="${x.id}"><span class="ci">${catInfo(x.cat).icon || '⚡'}</span><span class="lv big">${esc(x.merchant || '（沒有店名）')}<small>${x.date}・${x.card ? '刷 ' + esc(x.card) + '・' : ''}${x.acct ? esc((acctOf(x.acct) || {}).name || '') : '<b>還沒選帳戶</b>'}・${esc(catInfo(x.cat).name || '')}</small></span><b>${money(x.amount)}</b></button>`).join('')}</div>
+    ${L.length > 1 ? '<div class="btns"><button id="ap-all">全部照現在的分類確認</button></div>' : ''}`);
+  $('#ap-close').onclick = () => { closeSheet(); renderMoney(); };
+  document.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => { const x = db.expenses.find(z => z.id === b.dataset.ap); if (x) openTx(x); });
+  if ($('#ap-all')) $('#ap-all').onclick = () => { L.forEach(x => { if (x.acct) delete x.auto; }); save(); toast(L.some(x => !x.acct) ? '沒選帳戶的還留著，要點進去選' : '都確認了'); openPending(); };
+}
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#auto-pend')) openPending(); });
+
+// ---- 設定：產生這支手機的捷徑通行碼 ----
+function openAuto(back) {
+  const b = typeof back === 'function' ? back : null;
+  if (!syOn()) { openSheet(`<h3>⚡ Apple Pay 自動記帳</h3><p class="hint">要先登入帳號（設定最上面「帳號同步」），捷徑才知道要記到哪裡。</p><div class="btns"><button id="au-x">${b ? '‹ 返回' : '關閉'}</button></div>`); $('#au-x').onclick = () => b ? b() : closeSheet(); return; }
+  const tok = (() => { try { return localStorage.getItem(autoKey()) || ''; } catch (e) { return ''; } })();
+  const row = (label, val, id) => `<label>${label}</label><div class="cprow"><input readonly id="${id}" value="${esc(val)}"><button class="txt strong" data-cp="${id}">複製</button></div>`;
+  openSheet(`<div class="shead"><button class="txt" id="au-x">${b ? '‹ 返回' : '關閉'}</button><b>⚡ Apple Pay 自動記帳</b><span></span></div>
+    <p class="hint">用 iPhone／手錶 Apple Pay 付款時，自動在錢包記一筆（⚡ 待確認）。刷實體卡、網購抓不到。<b>每支手機要各自設定一次</b>（${esc(nm(getMe() || 'ben'))}的手機記成「${esc(nm(getMe() || 'ben'))} 記」）。</p>
+    ${tok ? `${row('① 網址（URL）', SB_URL + '/rest/v1/rpc/wallet_inbox_add', 'au-url')}${row('② 標頭 apikey 的值', SB_KEY, 'au-key')}${row('③ 這支手機的通行碼 p_token', tok, 'au-tok')}
+      <div class="card"><b>在「捷徑」App 設定（約 3 分鐘）</b><p class="hint">1. 捷徑 › 下面「自動化」› 右上 ＋ › 選「<b>交易</b>」（Transaction）<br>2. 卡片：全部勾；類別：全部勾 ›「立即執行」› 下一步<br>3. 新增動作：搜尋「<b>取得 URL 內容</b>」（Get Contents of URL）<br>4. URL 貼 ①<br>5. 點「顯示更多」：方法選 <b>POST</b><br>6. 標頭：新增一個，鍵打 <b>apikey</b>，值貼 ②<br>7. 要求本文選 <b>JSON</b>，新增 4 個「文字」欄位：<br>　p_token → 貼 ③<br>　p_amount → 點值、選變數「<b>金額</b>」（Amount）<br>　p_merchant → 變數「<b>商家</b>」（Merchant）<br>　p_card → 變數「<b>卡片</b>」（Card）<br>8. 完成。下次 Apple Pay 付款後打開錢包，就會看到 ⚡ 待確認。</p></div>
+      <div class="card"><b>有兩張很像的卡（例如兩張 Amex）？</b><p class="hint">第一次自動記到某張卡時，在「待確認」裡選一次帳戶，之後同一張卡就會自動記到那個帳戶。<br>如果兩張卡在 Wallet 裡名字一模一樣，就做<b>兩個</b>自動化：第 2 步各只勾一張卡，p_card 不要選變數，直接打字（例如「Amex 商白」「Amex 大白」）。</p></div>
+      <div class="btns bkbtns"><button id="au-new">重新產生通行碼<small>舊的捷徑會失效，要把 ③ 換掉</small></button></div>`
+      : `<div class="btns"><button class="primary" id="au-make">產生這支手機的通行碼</button></div>`}`);
+  $('#au-x').onclick = () => b ? b() : closeSheet();
+  document.querySelectorAll('[data-cp]').forEach(x => x.onclick = () => { const i = $('#' + x.dataset.cp); i.select(); try { navigator.clipboard.writeText(i.value).then(() => toast('複製了')); } catch (e) { document.execCommand('copy'); toast('複製了'); } });
+  const make = async () => {
+    const t = Array.from(crypto.getRandomValues(new Uint8Array(18)), v => v.toString(16).padStart(2, '0')).join('');
+    try {
+      const old = (() => { try { return localStorage.getItem(autoKey()); } catch (e) { return ''; } })();
+      if (old) await sbRestT('wallet_tokens', 'DELETE', '?token=eq.' + old, null, 'return=minimal').catch(() => { });
+      await sbRestT('wallet_tokens', 'POST', '', { token: t, app: BK.app, by: getMe() || '' }, 'return=minimal');
+      localStorage.setItem(autoKey(), t); toast('通行碼做好了'); openAuto(back);
+    } catch (e) { toast('做不出來：' + e.message); }
+  };
+  if ($('#au-make')) $('#au-make').onclick = make;
+  if ($('#au-new')) $('#au-new').onclick = make;
+}
