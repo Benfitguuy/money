@@ -532,7 +532,7 @@ function editPromo(src) {
 //  db.stores：[{ id, name }]
 // ====================================================================
 // 朋友版：兩個人的名字存在 db.names（ben／sarah 只是內部代號）
-const defName = k => k === 'ben' ? 'Ben' : 'Sarah';   // 澳洲版：沒填名字就叫 Ben／Sarah
+const defName = k => isSolo() ? '我' : (k === 'ben' ? '第一位' : '第二位');
 const NAME_DEF = { get ben() { return defName('ben'); }, get sarah() { return defName('sarah'); } };
 const nm = k => { const v = db.names && db.names[k]; return v && v !== '男生' && v !== '女生' ? v : NAME_DEF[k]; };   // 舊版預設的「男生／女生」不顯示
 const slots = () => isSolo() ? ['ben'] : ['ben', 'sarah'];
