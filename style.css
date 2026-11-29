@@ -583,3 +583,24 @@ body.th-money .island{background:linear-gradient(#BFE2F4 0%,#DCF0F4 42%,#F4FAF6 
 .nw2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.nw2>div{border-radius:14px;padding:10px 12px}.nw2 .as{background:#E6F0E6}.nw2 .li{background:#F3E4E4}.nw2 b{font-size:17px}.nw2 .li b{color:#B55A5A}
 .seg.aek,.seg.lok{grid-template-columns:repeat(4,1fr)}.seg.aek button.on,.seg.lok button.on,.seg.emgm button.on{border-color:#6E9478;background:#EEF4EF;font-weight:700}
 #sheet input[type=range]{-webkit-appearance:auto;appearance:auto;padding:0;border:0;background:none;accent-color:#6E9478;margin-top:10px}
+
+/* v3.3 動態小島設定、小豬 */
+.stepper{display:flex;align-items:center;gap:10px;flex:none}
+.stepper button{width:36px;height:36px;border-radius:18px;background:var(--soft);font-size:20px;font-weight:700}
+.stepper button:disabled{opacity:.35}.stepper b{min-width:18px;text-align:center;font-size:18px}
+.isl-preview .island{margin:8px 0}.isl-preview .isl-net{display:none}
+.pigs{display:inline-flex;gap:3px;align-items:flex-end;vertical-align:middle}
+.pigs>svg.mpig{display:block;width:24px;height:23px;margin:0;animation:pigbob 1.6s ease-in-out infinite}
+.isl-net .pigs>svg.mpig{width:36px;height:29px}.isl-net .pigs{display:inline-flex;gap:6px;margin:6px 0 2px}.nw .pigs>svg.mpig{width:26px;height:24px}.nw2 .pigs>svg.mpig{width:20px;height:19px}.nw2 .pigs{gap:1px}
+.pigs>svg.mpig:nth-child(2){animation-delay:.2s}.pigs>svg.mpig:nth-child(3){animation-delay:.4s}.pigs>svg.mpig:nth-child(4){animation-delay:.6s}
+@keyframes pigbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.pig-demo{text-align:center}.pig-demo small{display:block;color:var(--muted);font-size:12px;margin-bottom:4px}
+#sheet .islrow input.sw{flex:none;width:24px;height:24px;margin:0;padding:0;border:0;-webkit-appearance:auto;appearance:auto;accent-color:#6E9478}
+
+/* v3.6 晚上的小島 */
+body.th-money .island.night{background:linear-gradient(#27325A 0%,#3E4C80 40%,#8C9AC4 75%,#E9ECF4 100%)}
+.island.night .isl-net span{color:#E9ECF4}.island.night .cloud{opacity:.55}
+.isl-stars path{animation:twinkle 2s ease-in-out infinite}@keyframes twinkle{0%,100%{opacity:1}50%{opacity:.25}}
+
+/* v3.8 拿掉健身器材；烏魯魯 */
+.uluru.dusk{filter:saturate(1.35) brightness(1.05)}.island.night .uluru{filter:brightness(.62) saturate(.9)}
