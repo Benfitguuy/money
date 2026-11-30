@@ -271,11 +271,15 @@ async function syInbox() {
     const id = 'ib_' + r.id, amount = autoParse(r.amount);
     if (!(amount > 0)) { if (!String(r.merchant || '').trim() || /測試|test/i.test(r.merchant)) { autoFlag('test', String(Date.now())); tested = true; } continue; }   // v3.15 沒金額＝手動跑捷徑的測試
     if (db.expenses.some(z => z.id === id)) continue;
-    const date = ymd(new Date(r.at)), merchant = String(r.merchant || '').trim();
+    const date = ymd(new Date(r.at));
+    // v3.15 捷徑拿不到「金額／商家／卡片」時，三個欄位都會是同一串文字（整個交易）→ 從裡面挑店名，原文放備註
+    const raw = r.merchant && r.merchant === r.amount ? String(r.merchant) : '';
+    const merchant = raw ? (raw.split(/\n|,|·|•/).map(t => t.replace(/[A-Z]{0,3}\$?\s?-?\d[\d,.]*\s?(AUD|USD|NT\$|TWD)?/g, '').trim()).find(t => t && !/^(amex|american express|visa|mastercard|apple pay)$/i.test(t)) || '') : String(r.merchant || '').trim();
+    if (raw) r.card = r.card === raw ? '' : r.card;
     // 已經有人手動記過同一筆（同金額、前後一天、店名對得上）→ 不再加
     if (db.expenses.some(z => z.type === 'expense' && !z.auto && Math.abs((+z.amount || 0) - amount) < 0.005 && dayGap(z.date, date) <= 1 && sameShop(z.merchant, merchant))) continue;
     const g = autoCat(merchant);
-    db.expenses.push({ id, type: 'expense', amount, cat: g.cat, sub: g.sub, acct: autoAcct(r.card), toAcct: '', plan: '', date, merchant, note: '', card: String(r.card || '').trim(), t: Date.parse(r.at) || Date.now(), by: r.by || 'shortcut', auto: true });
+    db.expenses.push({ id, type: 'expense', amount, cat: g.cat, sub: g.sub, acct: autoAcct(r.card), toAcct: '', plan: '', date, merchant, note: raw ? raw.slice(0, 200) : '', card: String(r.card || '').trim(), t: Date.parse(r.at) || Date.now(), by: r.by || 'shortcut', auto: true });
     n++;
   }
   try { await sbRestT('wallet_inbox', 'DELETE', '?id=in.(' + rows.map(r => r.id).join(',') + ')', null, 'return=minimal'); } catch (e) { }
@@ -341,7 +345,7 @@ function openAuto(back) {
     <p class="hint">用 iPhone／手錶 Apple Pay 付款時，自動在錢包記一筆（⚡ 待確認）。這支手機付的會記成「${who} 記」。<b>每支手機各設定一次</b>。刷實體卡、網購抓不到。</p>
     <div id="au-steps">
     ${step(1, '複製這支手機的通行碼', '下一步加入捷徑時，iPhone 會請你貼上它。', `<button class="primary sm" id="au-copy">📋 複製通行碼</button>`)}
-    ${step(2, '加入「' + AUTO_SC_NAME + '」捷徑', '按下去會打開「捷徑」App → 按「加入捷徑」→ 問通行碼時<b>貼上</b>。已經加過的話，會問要不要取代，選「取代」。', AUTO_SC_URL.startsWith('http') ? `<button class="primary sm" id="au-add">＋ 加入捷徑</button>` : '<p class="err">捷徑連結還沒準備好（Adam 還在做）。</p>')}
+    ${step(2, '加入「' + AUTO_SC_NAME + '」捷徑', '按下去會打開「捷徑」App → 按「加入捷徑」→ 問通行碼時<b>貼上</b>。<br>如果加入時沒有問：打開「' + AUTO_SC_NAME + '」捷徑，把最上面「文字」裡的「貼上通行碼」換成你的通行碼（直接貼上）。<br>已經加過的話，會問要不要取代，選「取代」。', AUTO_SC_URL.startsWith('http') ? `<button class="primary sm" id="au-add">＋ 加入捷徑</button>` : '<p class="err">捷徑連結還沒準備好（Adam 還在做）。</p>')}
     ${step(3, '開啟自動化', '捷徑 App › 下面「自動化」› 右上 ＋ › 選「<b>交易</b>」› 卡片、類別全部勾 › 選「<b>立即執行</b>」› 下一步 › 選「<b>' + AUTO_SC_NAME + '</b>」。<br>「執行前確認」要<b>關掉</b>，不然每次付款都會跳出來問。', `<button class="sm" id="au-open">打開捷徑 App</button> <button class="txt strong" id="au-did">我設定好了</button>`)}
     ${step(4, '測試', '按下去會跑一次捷徑，跑完回到錢包。收到就會打 ✓（測試不會記成一筆帳）。', `<button class="primary sm" id="au-test">▶︎ 測試</button><span class="hint" id="au-tst"></span>`)}
     </div>
