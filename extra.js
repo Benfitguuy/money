@@ -290,16 +290,14 @@ function renderSet() {
     <div class="sec">小島</div>
     <div class="list"><button class="lrow" id="set-isle"><span class="ci" style="background:#DFEEDD">🏝️</span><span class="lv big">動態小島<small>${isleText()}</small></span><span class="chev">›</span></button></div>
     <div class="sec">專案・預算・借還款</div>
-    <div class="list"><button class="lrow" id="set-proj"><span class="ci">📁</span><span class="lv big">專案與預算<small>${PROJS().length} 個專案・日常開銷、旅遊、裝潢…</small></span><span class="chev">›</span></button>
+    <div class="list"><button class="lrow" id="set-proj"><span class="ci">📁</span><span class="lv big">專案與預算<small>${PROJS().filter(p => p.id !== PROJ_DAILY).length ? PROJS().filter(p => p.id !== PROJ_DAILY).length + ' 個專案・' : ''}旅遊、裝潢這種要分開算的</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-plan"><span class="ci">🌟</span><span class="lv big">預算與儲蓄計劃<small>日常開銷預算、夢想儲蓄、緊急備用金</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-debt"><span class="ci">🤝</span><span class="lv big">應收／應付<small>${(() => { const d = debtTotals(); return d.recv || d.pay ? `別人欠我 ${money(d.recv)}・我欠別人 ${money(d.pay)}` : '代墊、分帳、借錢'; })()}</small></span><span class="chev">›</span></button></div>
     <div class="sec">發票／收據</div>
     <div class="list"><button class="lrow" id="set-ai"><span class="ci">📷</span><span class="lv big">收據 AI（Gemini）<small>${aiKey() ? '已設定金鑰' : RCPT_MODE === 'qr' ? '電子發票用 QR 就好；國外收據才需要' : '還沒設定・拍收據自動拆分類要用'}</small></span><span class="chev">›</span></button></div>
     <div class="sec">其他</div>
     <div class="list"><button class="lrow" id="set-shop"><span class="ci">🏪</span><span class="lv big">商店<small>${SHOPS().length} 家・記錄時可以選</small></span><span class="chev">›</span></button>
-      <button class="lrow" id="set-me"><span class="ci">📱</span><span class="lv big">這支手機是誰的<small>${getMe() ? esc(nm(getMe())) : '還沒設定'}・名字可以改</small></span><span class="chev">›</span></button>
-      <button class="lrow" id="set-pp"><span class="ci">👥</span><span class="lv big">誰在用<small>${peopleName()}</small></span><span class="chev">›</span></button>
-      ${slots().map(k => { return `<button class="lrow" data-sethair="${k}"><span class="ci cfig"><svg viewBox="-18 -58 36 62" aria-hidden="true">${charOf(k)}</svg></span><span class="lv big">${esc(nm(k))}的造型<small>${hairName(k)}</small></span><span class="chev">›</span></button>`; }).join('')}</div>
+      <button class="lrow" id="set-me"><span class="ci">👥</span><span class="lv big">人物設定<small>${getMe() ? '這支手機是 ' + esc(nm(getMe())) + '・' : ''}${peopleName()}・名字、造型</small></span><span class="chev">›</span></button></div>
     <div class="sec">匯入／匯出</div>
     <div class="list"><button class="lrow" id="set-bk"><span class="ci">💾</span><span class="lv big">匯入／匯出<small>備份檔、從其他記帳 App 匯入 CSV・${bkGet(BK.app + '-lastbackup') ? '上次匯出：' + bkDate(bkGet(BK.app + '-lastbackup')) : '還沒匯出過・換手機前一定要做'}</small></span><span class="chev">›</span></button></div>
     <p class="tray-hint">卡號只要記末四碼就好，不要輸入完整卡號或密碼。${typeof syOn === 'function' && syOn() ? '資料會自動同步到帳號。' : '資料只存在這支手機。'}</p>`;
@@ -315,8 +313,6 @@ function renderSet() {
   $('#set-debt').onclick = () => openDebts(() => { closeSheet(); renderSet(); });
   $('#set-ai').onclick = () => editAI(() => { closeSheet(); renderSet(); });
   $('#set-me').onclick = () => askMe(() => { closeSheet(); renderSet(); });
-  $('#set-pp').onclick = () => pickPeople(() => { closeSheet(); renderSet(); });
-  document.querySelectorAll('[data-sethair]').forEach(b => b.onclick = () => pickHair(() => { closeSheet(); renderSet(); }, b.dataset.sethair));
   $('#set-exp').onclick = () => manageCats('expense');
   $('#set-inc').onclick = () => manageCats('income');
 }
@@ -892,11 +888,12 @@ function openExpense(x) {
           ? `<button class="lrow" id="r-split"><span class="lk">分類</span><span class="lv">🧩 ${f.splits.length} 個分類<small>${f.splits.map(s => esc(catInfo(s.cat).name + (subName(s.cat, s.sub) ? '・' + subName(s.cat, s.sub) : '')) + ' ' + mf(+s.amt || 0)).join('　')}</small></span><span class="chev">›</span></button>`
           : `<div class="lrow"><span class="lk">分類</span><button type="button" class="lv lvbtn" id="r-cat">${catIcon(f.cat, 'ci sm')} ${esc(c.name)}${sn ? ' › ' + esc(sn) : ''}</button>${isExp ? '<button type="button" class="pickbtn" id="r-split">🧩 拆</button>' : '<span class="chev">›</span>'}</div>`}
         ${f.items.length ? `<button class="lrow" id="r-items"><span class="lk">品項</span><span class="lv">${f.items.length} 項<small>${esc(f.items.slice(0, 3).map(i => i.name).join('、'))}${f.items.length > 3 ? '…' : ''}</small></span><span class="chev">›</span></button>` : ''}
-        ${isExp ? `<button class="lrow" id="r-proj"><span class="lk">專案</span><span class="lv">${pj.icon} ${esc(pj.name)}</span><span class="chev">›</span></button>` : ''}
+        ${isExp && (f.showProj || (f.proj && f.proj !== PROJ_DAILY)) ? `<button class="lrow" id="r-proj"><span class="lk">專案</span><span class="lv">${pj.icon} ${esc(pj.name)}</span><span class="chev">›</span></button>` : ''}
         ${other ? `<div class="lrow"><span class="lk">帳戶</span><span class="lv muted">${esc(f.owedTo)} 先付，不扣我的帳戶</span></div>`
           : `<button class="lrow" id="r-acct"><span class="lk">${f.type === 'income' ? '存進' : f.type === 'transfer' ? '轉出' : '帳戶'}</span><span class="lv">${a ? ACCT_T[a.type].icon + ' ' + esc(a.name) + (ac !== HOME ? `<small>${curInfo(ac).name}帳戶</small>` : '') : '<em>選擇帳戶</em>'}</span><span class="chev">›</span></button>`}
         ${f.type === 'transfer' ? `<button class="lrow" id="r-to"><span class="lk">轉進</span><span class="lv">${acctOf(f.toAcct) ? ACCT_T[acctOf(f.toAcct).type].icon + ' ' + esc(acctName(f.toAcct)) : '<em>選擇帳戶</em>'}</span><span class="chev">›</span></button>` : ''}
         ${tac && tac !== ac ? `<label class="lrow"><span class="lk">轉進金額</span><input id="x-toamt" type="number" ${amtAttrsC(tac)} min="0" value="${f.toAmt}" placeholder="${curInfo(tac).name}（換到多少）"></label>` : ''}
+        ${isExp && !(f.showProj || (f.proj && f.proj !== PROJ_DAILY)) ? `<button type="button" class="projadd" id="r-proj-add">＋ 專案<small>例如旅遊、裝潢，平常不用選</small></button>` : ''}
         ${isExp && !(f.inst.n > 1) ? `<button class="lrow" id="r-share"><span class="lk">分帳</span><span class="lv">${f.mode === 'split' ? `別人要還 ${mf(shareSum(f))}<small>我自己的支出 ${mf(r2(amt - shareSum(f)))}</small>` : f.mode === 'other' ? `${esc(f.owedTo)} 先幫我付<small>我要還 ${mf(amt)}</small>` : '<em>只有我（沒有分帳、代墊）</em>'}</span><span class="chev">›</span></button>` : ''}
         ${canInst ? `<button class="lrow" id="r-inst"><span class="lk">分期</span><span class="lv">${f.inst.n > 1 ? `${f.inst.n} 期<small>每期約 ${money(r2((amt + fee) / f.inst.n))}${fee ? `・含手續費 ${money(fee)}` : ''}</small>` : '<em>不分期</em>'}</span><span class="chev">›</span></button>` : ''}
         ${isExp && plans.length ? `<button class="lrow" id="r-plan"><span class="lk">回饋方案</span><span class="lv">${p ? esc(planLabel(p)) : '<em>不套用</em>'}${est ? `<small class="pos">${est}</small>` : ''}</span><span class="chev">›</span></button>` : ''}
@@ -927,6 +924,7 @@ function openExpense(x) {
     if ($('#r-items')) $('#r-items').onclick = go(() => viewItems(f, draw));
     if ($('#r-cat')) $('#r-cat').onclick = go(() => pickCategory(f.type, f.cat, f.sub, (k, s) => { f.cat = k; f.sub = s; draw(); }, draw));
     if ($('#r-split')) $('#r-split').onclick = go(() => { if (!(parseFloat(f.amount) > 0)) { $('#x-err').textContent = '先輸入總金額，再拆分類（或按上面 📷 用發票自動拆）'; return; } pickSplits(f, draw); });
+    if ($('#r-proj-add')) $('#r-proj-add').onclick = () => { f.showProj = true; draw(); };   // v3.18
     if ($('#r-proj')) $('#r-proj').onclick = go(() => pickProject(f.proj || PROJ_DAILY, id => { f.proj = id; if (isNew || f.cur === HOME) projApply(id); draw(); }, draw));
     if ($('#r-acct')) $('#r-acct').onclick = go(() => pickAccount(f.acct, id => {
       const was = acur(f.acct), now = acur(id); f.acct = id; f.plan = defaultPlan(id);
@@ -1108,7 +1106,7 @@ function pickInst(f, back) {
 // ---- 選專案、專案管理 ----
 function pickProject(cur, done, back) {
   openSheet(`<div class="shead"><button class="txt" id="pj-back">‹ 返回</button><b>選擇專案</b><button class="txt strong" id="pj-new">＋ 新增</button></div>
-    <div class="list">${PROJS().filter(p => !p.done || p.id === cur).map(p => `<button class="lrow" data-id="${p.id}"><span class="ci" style="background:#F1EEE6">${p.icon || '📁'}</span><span class="lv big">${esc(p.name)}${+p.budget ? `<small>${p.per === 'month' ? '每月' : '總'}預算 ${money(+p.budget)}</small>` : ''}</span>${p.id === cur ? '<span class="check">✓</span>' : ''}</button>`).join('')}</div>
+    <div class="list"><button class="lrow" data-id="${PROJ_DAILY}"><span class="ci" style="background:#F1EEE6">➖</span><span class="lv big">沒有專案<small>平常的支出</small></span>${cur === PROJ_DAILY ? '<span class="check">✓</span>' : ''}</button>${PROJS().filter(p => p.id !== PROJ_DAILY && (!p.done || p.id === cur)).map(p => `<button class="lrow" data-id="${p.id}"><span class="ci" style="background:#F1EEE6">${p.icon || '📁'}</span><span class="lv big">${esc(p.name)}${+p.budget ? `<small>${p.per === 'month' ? '每月' : '總'}預算 ${money(+p.budget)}</small>` : ''}</span>${p.id === cur ? '<span class="check">✓</span>' : ''}</button>`).join('')}</div>
     <p class="hint">例如「日本旅遊」：一樣記在「外食」分類，但會分開算，不會混進平常的生活費。</p>`);
   $('#pj-back').onclick = back;
   $('#pj-new').onclick = () => editProject(null, p => done(p.id), () => pickProject(cur, done, back));
@@ -1116,7 +1114,7 @@ function pickProject(cur, done, back) {
 }
 function manageProjects(back) {
   const mon = ymd(new Date()).slice(0, 7);
-  const act = PROJS().filter(p => !p.done), old = PROJS().filter(p => p.done);
+  const act = PROJS().filter(p => !p.done && p.id !== PROJ_DAILY), old = PROJS().filter(p => p.done && p.id !== PROJ_DAILY);   // v3.19 日常開銷的預算在「預算與儲蓄計劃」
   openSheet(`<div class="shead"><button class="txt" id="pm-close">完成</button><b>專案與預算</b><button class="txt strong" id="pm-add">＋ 新增</button></div>
     <p class="hint">記錄時選專案，就能分開看「平常生活費」和「旅遊、裝潢」各花多少。每個專案可以設預算：每個月一次，或整個專案一個總額。</p>
     <div class="buds">${act.map(p => `<button class="bud" data-id="${p.id}">${budgetBar(p, mon)}</button>`).join('')}</div>
@@ -1200,7 +1198,7 @@ function statExtras() {
     $('#st-pm').onclick = () => manageProjects();
   }
 }
-const statLabel = k => { const p = projInfo(k); return `<span class="ci sm" style="background:#F1EEE6">${p.icon || '📁'}</span> ${esc(p.name)}`; };
+const statLabel = k => { if (k === PROJ_DAILY) return `<span class="ci sm" style="background:#F1EEE6">➖</span> 沒有專案`; const p = projInfo(k); return `<span class="ci sm" style="background:#F1EEE6">${p.icon || '📁'}</span> ${esc(p.name)}`; };
 
 // ---- 帳戶頁：預算、應收應付的小卡 ----
 function homeExtras() {
