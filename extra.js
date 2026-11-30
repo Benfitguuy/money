@@ -284,15 +284,15 @@ function renderSet() {
     <div class="sec">帳戶</div>
     <div class="list"><button class="lrow" id="set-acct"><span class="ci">➕</span><span class="lv big">新增資產<small>信用卡、銀行、現金</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-asset"><span class="ci">🏦</span><span class="lv big">新增負債<small>房貸、車貸、信貸（可以連房子、車子一起記）</small></span><span class="chev">›</span></button></div>
+    <div class="sec">專案・預算・借還款</div>
+    <div class="list"><button class="lrow" id="set-proj"><span class="ci">📁</span><span class="lv big">專案與預算<small>${BUDS().length} 個預算・${PROJS().filter(p => p.id !== PROJ_DAILY && !p.done).length} 個專案・可以分配預算</small></span><span class="chev">›</span></button>
+      <button class="lrow" id="set-plan"><span class="ci">🌟</span><span class="lv big">儲蓄計劃<small>夢想儲蓄、緊急備用金</small></span><span class="chev">›</span></button>
+      <button class="lrow" id="set-debt"><span class="ci">🤝</span><span class="lv big">應收／應付<small>${(() => { const d = debtTotals(); return d.recv || d.pay ? `別人欠我 ${money(d.recv)}・我欠別人 ${money(d.pay)}` : '代墊、分帳、借錢'; })()}</small></span><span class="chev">›</span></button></div>
     <div class="sec sec-fl"><span>🌼 分類</span>${FLOWERS(5, 26)}</div>
     <div class="list"><button class="lrow" id="set-inc"><span class="ci" style="background:#DCEBDA">💰</span><span class="lv big">收入分類<small>${n('income')} 個</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-exp"><span class="ci" style="background:#F6E3D6">🍴</span><span class="lv big">支出分類<small>${n('expense')} 個</small></span><span class="chev">›</span></button></div>
     <div class="sec">小島</div>
     <div class="list"><button class="lrow" id="set-isle"><span class="ci" style="background:#DFEEDD">🏝️</span><span class="lv big">動態小島<small>${isleText()}</small></span><span class="chev">›</span></button></div>
-    <div class="sec">專案・預算・借還款</div>
-    <div class="list"><button class="lrow" id="set-proj"><span class="ci">📁</span><span class="lv big">專案與預算<small>${PROJS().filter(p => p.id !== PROJ_DAILY).length ? PROJS().filter(p => p.id !== PROJ_DAILY).length + ' 個專案・' : ''}旅遊、裝潢這種要分開算的</small></span><span class="chev">›</span></button>
-      <button class="lrow" id="set-plan"><span class="ci">🌟</span><span class="lv big">預算與儲蓄計劃<small>日常開銷預算、夢想儲蓄、緊急備用金</small></span><span class="chev">›</span></button>
-      <button class="lrow" id="set-debt"><span class="ci">🤝</span><span class="lv big">應收／應付<small>${(() => { const d = debtTotals(); return d.recv || d.pay ? `別人欠我 ${money(d.recv)}・我欠別人 ${money(d.pay)}` : '代墊、分帳、借錢'; })()}</small></span><span class="chev">›</span></button></div>
     <div class="sec">發票／收據</div>
     <div class="list"><button class="lrow" id="set-ai"><span class="ci">📷</span><span class="lv big">收據 AI（Gemini）<small>${aiKey() ? '已設定金鑰' : RCPT_MODE === 'qr' ? '電子發票用 QR 就好；國外收據才需要' : '還沒設定・拍收據自動拆分類要用'}</small></span><span class="chev">›</span></button></div>
     <div class="sec">其他</div>
@@ -1113,15 +1113,26 @@ function pickProject(cur, done, back) {
   $('#sheet').querySelectorAll('[data-id]').forEach(b => b.onclick = () => done(b.dataset.id));
 }
 function manageProjects(back) {
-  const mon = ymd(new Date()).slice(0, 7);
-  const act = PROJS().filter(p => !p.done && p.id !== PROJ_DAILY), old = PROJS().filter(p => p.done && p.id !== PROJ_DAILY);   // v3.19 日常開銷的預算在「預算與儲蓄計劃」
+  const mon = ymd(new Date()).slice(0, 7), cache = {}, again = () => manageProjects(back);
+  const act = PROJS().filter(p => !p.done && p.id !== PROJ_DAILY), old = PROJS().filter(p => p.done && p.id !== PROJ_DAILY);   // v3.20 上面預算、下面專案
   openSheet(`<div class="shead"><button class="txt" id="pm-close">完成</button><b>專案與預算</b><button class="txt strong" id="pm-add">＋ 新增</button></div>
-    <p class="hint">記錄時選專案，就能分開看「平常生活費」和「旅遊、裝潢」各花多少。每個專案可以設預算：每個月一次，或整個專案一個總額。</p>
-    <div class="buds">${act.map(p => `<button class="bud" data-id="${p.id}">${budgetBar(p, mon)}</button>`).join('')}</div>
+    <div class="btns"><button class="primary" id="pm-alloc">💰 分配預算</button></div>
+    <div class="sec">預算（${+mon.slice(5, 7)}月）</div>
+    <div class="buds">${BUDS().map(b => `<button class="bud" data-bid="${b.id}">${budRow(b, mon, cache)}</button>`).join('')}</div>
+    <p class="hint">每個預算綁幾個支出分類；沒綁到、也沒選專案的支出都算「日常開銷」。點一個預算可以改。</p>
+    <div class="sec">專案</div>
+    ${act.length ? `<div class="buds">${act.map(p => `<button class="bud" data-id="${p.id}">${budgetBar(p, mon)}</button>`).join('')}</div>` : '<p class="empty">還沒有專案。旅遊、裝潢這種要分開算的，按右上角「＋ 新增」。</p>'}
     ${old.length ? `<div class="sec">已結束</div><div class="list">${old.map(p => `<button class="lrow" data-id="${p.id}"><span class="ci" style="background:#F1EEE6">${p.icon || '📁'}</span><span class="lv big">${esc(p.name)}<small>花了 ${money(projSpent({ ...p, per: 'total' }, mon))}</small></span><span class="chev">›</span></button>`).join('')}</div>` : ''}`);
   $('#pm-close').onclick = () => { closeSheet(); if (back) back(); else renderMoney(); };
-  $('#pm-add').onclick = () => editProject(null, () => manageProjects(back), () => manageProjects(back));
-  $('#sheet').querySelectorAll('[data-id]').forEach(b => b.onclick = () => openProject(PROJS().find(p => p.id === b.dataset.id), mon, () => manageProjects(back)));
+  $('#pm-alloc').onclick = () => openAlloc(again);
+  $('#pm-add').onclick = () => {
+    openSheet(`<div class="shead"><button class="txt" id="pa-back">‹ 返回</button><b>新增</b><span style="width:52px"></span></div>
+      <div class="list"><button class="lrow" id="pa-b"><span class="ci">💰</span><span class="lv big">預算<small>每個月要用的錢，例如帳單／水電、房租、儲蓄</small></span><span class="chev">›</span></button>
+        <button class="lrow" id="pa-p"><span class="ci">📁</span><span class="lv big">專案<small>旅遊、裝潢這種要分開算的</small></span><span class="chev">›</span></button></div>`);
+    $('#pa-back').onclick = again; $('#pa-b').onclick = () => editBudget(null, again); $('#pa-p').onclick = () => editProject(null, again, again);
+  };
+  $('#sheet').querySelectorAll('[data-bid]').forEach(x => x.onclick = () => editBudget(BUDS().find(z => z.id === x.dataset.bid), again));
+  $('#sheet').querySelectorAll('[data-id]').forEach(b => b.onclick = () => openProject(PROJS().find(p => p.id === b.dataset.id), mon, again));
 }
 function openProject(p, month, back) {
   month = month || ymd(new Date()).slice(0, 7);
@@ -1191,7 +1202,7 @@ function statExtras() {
   sel.onchange = () => { statProj = sel.value; renderMoney(); };
   statFxCard();
   if (statBy === 'proj' && statKind === 'expense') {
-    const act = PROJS().filter(p => !p.done && (!statProj || p.id === statProj));
+    const act = PROJS().filter(p => !p.done && p.id !== PROJ_DAILY && (!statProj || p.id === statProj));
     $('#money-stat-body').insertAdjacentHTML('beforeend', `<div class="sec">預算</div><div class="buds">${act.map(p => `<button class="bud" data-pj="${p.id}">${budgetBar(p, moneyMonth)}</button>`).join('')}</div>
       <div class="btns"><button id="st-pm">📁 管理專案與預算</button></div>`);
     $('#money-stat-body').querySelectorAll('[data-pj]').forEach(b => b.onclick = () => openProject(PROJS().find(p => p.id === b.dataset.pj), moneyMonth, () => { closeSheet(); renderMoney(); }));
@@ -1203,10 +1214,10 @@ const statLabel = k => { if (k === PROJ_DAILY) return `<span class="ci sm" style
 // ---- 帳戶頁：預算、應收應付的小卡 ----
 function homeExtras() {
   const mon = ymd(new Date()).slice(0, 7);
-  const buds = PROJS().filter(p => !p.done && +p.budget > 0);
+  const buds = PROJS().filter(p => !p.done && p.id !== PROJ_DAILY && +p.budget > 0), bb = BUDS().filter(b => +b.target > 0 || budAlloc(b.id, mon) > 0), bc = {};   // v3.20
   const d = debtTotals();
   let h = '';
-  if (buds.length) h += `<div class="sec acc-sec"><span>📁 預算</span><button class="txt strong hx" data-hx="proj">全部 ›</button></div><div class="buds">${buds.map(p => `<button class="bud hx" data-hx="pj" data-id="${p.id}">${budgetBar(p, mon)}</button>`).join('')}</div>`;
+  if (buds.length || bb.length) h += `<div class="sec acc-sec"><span>📁 預算</span><button class="txt strong hx" data-hx="proj">全部 ›</button></div><div class="buds">${bb.map(b => `<button class="bud hx" data-hx="proj">${budRow(b, mon, bc)}</button>`).join('')}${buds.map(p => `<button class="bud hx" data-hx="pj" data-id="${p.id}">${budgetBar(p, mon)}</button>`).join('')}</div>`;
   if (d.recv || d.pay) h += `<button class="card hx debtcard" data-hx="debt"><span>🤝 應收／應付</span><span>${d.recv ? `別人欠我 <b class="pos">${money(d.recv)}</b>` : ''}${d.recv && d.pay ? '　' : ''}${d.pay ? `我欠別人 <b class="neg">${money(d.pay)}</b>` : ''}</span><span class="chev">›</span></button>`;
   return h;
 }
@@ -1741,11 +1752,7 @@ function openPlan(back) {
   const draw = () => {
     const inc = dispo(mon).inc, emgV = v.emg.mode === 'amt' ? +v.emg.amt || 0 : r2(inc * (+v.emg.pct || 0) / 100);
     const ga = v.goal.acct && acctOf(v.goal.acct), gh = ga ? acctHome(ga) : 0;
-    openSheet(`<div class="shead"><button class="txt" id="pl-back">‹ 返回</button><b>預算與儲蓄計劃</b><button class="txt strong" id="pl-save">儲存</button></div>
-      <div class="card"><label class="check"><input type="checkbox" id="pl-don"${v.dailyOn ? ' checked' : ''}> 啟用日常開銷預算</label>
-        <p class="hint">關閉後不追蹤本月日常開銷上限與超支提醒；記帳仍算在「日常開銷」，並計入可支配餘額。</p>
-        ${v.dailyOn ? `<label>每個月上限（${CUR.sym}）</label><input id="pl-dl" type="number" ${amtAttrs()} value="${v.dailyLimit || ''}">` : ''}
-        <div class="mbal"><span>本月日常開銷支出</span><b>${money(projSpent(projInfo(PROJ_DAILY), mon))}</b></div></div>
+    openSheet(`<div class="shead"><button class="txt" id="pl-back">‹ 返回</button><b>儲蓄計劃</b><button class="txt strong" id="pl-save">儲存</button></div>
       <div class="card"><b>🌟 夢想儲蓄目標</b><label>目標金額（${CUR.sym}）</label><input id="pl-g" type="number" ${amtAttrs()} value="${v.goal.amt || ''}" placeholder="0">
         <label>指定帳戶（這個帳戶的餘額＝已經存到的錢）</label>${acctSel('pl-ga', v.goal.acct)}
         ${+v.goal.amt && ga ? `<div class="mbal"><span>已經存到</span><b class="pos">${money(gh)}（${Math.round(gh / v.goal.amt * 100)}%）</b></div>` : ''}</div>
@@ -1755,16 +1762,14 @@ function openPlan(back) {
           : `<label>每個月存多少</label><input id="pl-ea" type="number" ${amtAttrs()} value="${v.emg.amt || ''}">`}
         <label>存放帳戶</label>${acctSel('pl-eac', v.emg.acct)}
         <p class="hint">每個月從「可支配餘額」先扣掉這筆，當作要存起來的錢。</p></div>`);
-    const keep = () => { v.dailyOn = $('#pl-don').checked; if ($('#pl-dl')) v.dailyLimit = $('#pl-dl').value; v.goal.amt = $('#pl-g').value; v.goal.acct = $('#pl-ga').value;
+    const keep = () => { v.goal.amt = $('#pl-g').value; v.goal.acct = $('#pl-ga').value;
       if ($('#pl-ep')) v.emg.pct = +$('#pl-ep').value; if ($('#pl-ea')) v.emg.amt = $('#pl-ea').value; v.emg.acct = $('#pl-eac').value; };
-    $('#pl-don').onchange = () => { keep(); draw(); };
     $('#sheet .emgm').onclick = e => { const b = e.target.closest('button'); if (!b) return; keep(); v.emg.mode = b.dataset.m; draw(); };
     if ($('#pl-ep')) $('#pl-ep').oninput = () => { $('#pl-epv').textContent = `本月收入的 ${$('#pl-ep').value}%`; };
     if ($('#pl-ep')) $('#pl-ep').onchange = () => { keep(); draw(); };
     $('#pl-back').onclick = back;
     $('#pl-save').onclick = () => {
       keep(); db.plan = v;
-      const dp = projInfo(PROJ_DAILY); if (dp) { dp.per = 'month'; dp.budget = v.dailyOn ? (parseFloat(v.dailyLimit) || 0) : 0; }
       save(); toast('已儲存'); back();
     };
   };
@@ -1970,3 +1975,147 @@ const fitMarks = s => s.replace(/(class="ifl" transform="translate\(|<g transfor
 const isNight = () => { const h = new Date().getHours(); return h < 6 || h >= 18; };
 const MOON = () => `<g class="isl-moon" transform="translate(${MOON_XY})"><circle r="17" fill="#FFF3C4" opacity=".18"/><path d="M3 -13 A13 13 0 1 0 13 5 A10 10 0 1 1 3 -13Z" fill="#FFE9A8"/></g>
   <g class="isl-stars">${[[30, 18], [78, 10], [128, 30], [196, 12], [236, 30], [282, 14], [112, 56], [262, 52], [20, 60], [356, 66], [170, 44]].map(([x, y], i) => `<path d="M${x} ${y - 4} L${x + 1.1} ${y - 1.1} L${x + 4} ${y} L${x + 1.1} ${y + 1.1} L${x} ${y + 4} L${x - 1.1} ${y + 1.1} L${x - 4} ${y} L${x - 1.1} ${y - 1.1}Z" fill="#FFF6D6" style="animation-delay:${(i * .37) % 2}s"/>`).join('')}</g>`;
+
+// ====================================================================
+// v3.20（2026-11-30，Ben）預算＝信封：先分配，再花錢（參考 DuoPurse）
+//  db.budgets = [{ id, name, icon, cats: ['分類k' 或 '分類k/子項目k'], target, roll: reset|keep, start: 'YYYY-MM' }]
+//    id＝bdaily 是「日常開銷」：沒綁到其他預算、也沒選專案的支出都算它（取代舊的 db.plan.dailyLimit，第一次打開時搬過來當目標）
+//  db.allocs = [{ id, t, by, month, total, parts: { 預算id: 金額 } }]　每按一次「確認分配」記一筆（可以撤銷）
+//  這個月的額度＝這個月分配到的錢；這個月還沒分配到的話，先用「每月目標」
+//  沒花完：reset＝每月歸零；keep＝留著累積（超支也會帶到下個月）
+//  有選專案的支出只算專案，不算任何預算
+// ====================================================================
+var BUD_DAILY = 'bdaily';
+var BUD_ICONS = ['🏠', '💡', '🏡', '🛒', '🍽️', '🚗', '💰', '🎁', '🐾', '👶', '🏋️', '📦'];
+function BUDS() {
+  const mk = t => ({ id: BUD_DAILY, name: '日常開銷', icon: '🏠', cats: [], target: t, roll: 'reset', start: ymd(new Date()).slice(0, 7) });
+  if (!Array.isArray(db.budgets)) { const P = db.plan || {}; db.budgets = [mk(P.dailyOn ? (parseFloat(P.dailyLimit) || 0) : 0)]; }
+  if (!db.budgets.some(b => b.id === BUD_DAILY)) db.budgets.unshift(mk(0));
+  return db.budgets;
+}
+function ALLOCS() { return Array.isArray(db.allocs) ? db.allocs : (db.allocs = []); }
+function monAdd(m, k) { return ymd(new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + k, 1)).slice(0, 7); }
+function budOfPart(q) {                       // 這一份支出算哪個預算：先找綁子項目的，再找綁整個分類的，都沒有＝日常開銷
+  const L = BUDS().filter(b => b.id !== BUD_DAILY), k1 = q.cat + '/' + (q.sub || '');
+  const b = L.find(z => (z.cats || []).includes(k1)) || L.find(z => (z.cats || []).includes(q.cat));
+  return b ? b.id : BUD_DAILY;
+}
+function budSpentMap(month) {
+  const out = {};
+  for (const x of db.expenses) {
+    if (txType(x) !== 'expense' || !x.date || x.date.slice(0, 7) !== month || projOf(x) !== PROJ_DAILY) continue;
+    for (const q of expParts(x)) { if (!(q.amount > 0)) continue; const id = budOfPart(q); out[id] = r2((out[id] || 0) + q.amount); }
+  }
+  return out;
+}
+function budAlloc(id, month) { return r2(sumOf(ALLOCS().filter(a => a.month === month), a => +(a.parts || {})[id] || 0)); }
+function budState(b, month, cache) {          // { quota 這個月額度, alloc 這個月分配到的, spent, carry 上個月帶來, left 剩多少 }
+  cache = cache || {};
+  const one = m => { const al = budAlloc(b.id, m), sp = (cache[m] || (cache[m] = budSpentMap(m)))[b.id] || 0; return { quota: al > 0 ? al : +b.target || 0, alloc: al, spent: sp }; };
+  let carry = 0;
+  if (b.roll === 'keep' && b.start && b.start < month) for (let m = b.start, i = 0; m < month && i < 60; m = monAdd(m, 1), i++) { const o = one(m); carry = r2(carry + o.quota - o.spent); }
+  const o = one(month);
+  return { ...o, carry, left: r2(carry + o.quota - o.spent) };
+}
+function budRow(b, month, cache) {
+  const s = budState(b, month, cache), cap = r2(s.carry + s.quota), over = s.left < 0;
+  if (cap <= 0 && !s.carry && !(s.alloc > 0) && !(+b.target)) return `<span class="bud-h"><span>${b.icon || '📦'} ${esc(b.name)}<small>${b.roll === 'keep' ? '留著累積' : '每月歸零'}</small></span><b>${money(s.spent)}</b></span>
+    <small class="muted">${+month.slice(5, 7)}月 已花 ${money(s.spent)}・還沒設目標、也還沒分配</small>`;
+  const pc = cap > 0 ? Math.min(100, s.spent / cap * 100) : s.spent ? 100 : 0;
+  return `<span class="bud-h"><span>${b.icon || '📦'} ${esc(b.name)}<small>${b.roll === 'keep' ? '留著累積' : '每月歸零'}</small></span><b class="${over ? 'neg' : 'pos'}">${over ? '超過 ' + money(-s.left) : '剩 ' + money(s.left)}</b></span>
+    ${cap > 0 || s.spent ? `<span class="bar"><i style="width:${pc}%;background:${over ? '#E0796B' : pc > 80 ? '#E8B44C' : '#6FAE5A'}"></i></span>` : ''}
+    <small class="muted">${+month.slice(5, 7)}月 已花 ${money(s.spent)}・額度 ${money(s.quota)}${s.alloc > 0 ? '' : +b.target ? '（還沒分配，先用目標）' : '（還沒分配）'}${s.carry ? `・上個月帶來 ${money(s.carry)}` : ''}</small>`;
+}
+
+// ---- 新增／修改預算 ----
+function editBudget(b, back) {
+  const isNew = !b, daily = !!b && b.id === BUD_DAILY, mon = ymd(new Date()).slice(0, 7);
+  const v = { name: '', icon: '💡', cats: [], target: '', roll: 'reset', ...(b ? JSON.parse(JSON.stringify(b)) : {}) };
+  v.cats = v.cats || [];
+  const others = new Set(BUDS().filter(z => z !== b && z.id !== BUD_DAILY).flatMap(z => z.cats || []));
+  const catRow = c => {
+    const whole = v.cats.includes(c.k), taken = others.has(c.k);
+    return `<div class="bcat"><label class="check"><input type="checkbox" data-c="${c.k}"${whole ? ' checked' : ''}${taken ? ' disabled' : ''}> ${c.icon || ''} ${esc(c.name)}${taken ? '<small class="muted">（已經在別的預算）</small>' : ''}</label>
+      ${!whole && !taken && (c.subs || []).length ? `<div class="bsubs">${c.subs.map(s => { const k = c.k + '/' + s.k; return `<button type="button" data-s="${k}" class="${v.cats.includes(k) ? 'on' : ''}"${others.has(k) ? ' disabled' : ''}>${esc(s.name)}</button>`; }).join('')}</div>` : ''}</div>`;
+  };
+  const draw = () => {
+    openSheet(`<div class="shead"><button class="txt" id="be-back">‹ 返回</button><b>${isNew ? '新增預算' : '修改預算'}</b><button class="txt strong" id="be-save">儲存</button></div>
+      ${b ? `<div class="bud solo">${budRow(b, mon)}</div>` : ''}
+      <label>名字</label><input id="be-name" value="${esc(v.name)}" placeholder="例如：帳單／水電、房租、儲蓄"${daily ? ' readonly' : ''}>
+      <label>圖示</label><div class="iconpick">${BUD_ICONS.map(i => `<button type="button" data-i="${i}" class="${v.icon === i ? 'on' : ''}">${i}</button>`).join('')}</div>
+      <label>每月目標（${CUR.sym}，可以不填）</label><input id="be-t" type="number" ${amtAttrs()} min="0" value="${v.target || ''}" placeholder="0">
+      <p class="hint">分配預算時，「自動分配」會補到這個數字；這個月還沒分配的話，先用它當這個月的額度。</p>
+      <label>沒花完的錢</label><div class="seg seg2 beroll">${[['reset', '每月歸零'], ['keep', '留著累積']].map(([k, n]) => `<button type="button" data-r="${k}" class="${v.roll === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <p class="hint">${v.roll === 'keep' ? '這個月沒花完的會留到下個月一起用；超支的話，下個月也會少。' : '每個月 1 號重新算，沒花完的不帶到下個月。'}</p>
+      ${daily ? '<p class="hint">「日常開銷」＝沒綁到其他預算、也沒選專案的支出，所以不用選分類。</p>'
+        : `<label>算哪些支出分類</label><p class="hint">勾整個分類，或只點裡面的子項目。</p><div class="card bcats">${catsOf('expense').map(catRow).join('')}</div>`}
+      <p class="err" id="be-err"></p>${isNew || daily ? '' : '<div class="btns"><button class="danger" id="be-del">刪除這個預算</button></div><p class="hint">刪除後，這些分類的支出回到「日常開銷」；帳不會被刪。</p>'}`);
+    const keep = () => { if (!daily) v.name = $('#be-name').value; v.target = $('#be-t').value; };
+    $('#be-back').onclick = back;
+    $('#sheet .iconpick').onclick = e => { const x = e.target.closest('button'); if (!x) return; keep(); v.icon = x.dataset.i; draw(); };
+    $('#sheet .beroll').onclick = e => { const x = e.target.closest('button'); if (!x) return; keep(); v.roll = x.dataset.r; draw(); };
+    $('#sheet').querySelectorAll('[data-c]').forEach(i => i.onchange = () => { keep(); const k = i.dataset.c;
+      v.cats = v.cats.filter(z => z !== k && !z.startsWith(k + '/')); if (i.checked) v.cats.push(k); draw(); });
+    $('#sheet').querySelectorAll('[data-s]').forEach(x => x.onclick = () => { keep(); const k = x.dataset.s; v.cats = v.cats.includes(k) ? v.cats.filter(z => z !== k) : [...v.cats, k]; draw(); });
+    $('#be-save').onclick = () => {
+      keep(); const name = (v.name || '').trim();
+      if (!name) return $('#be-err').textContent = '請填名字';
+      if (!daily && !v.cats.length) return $('#be-err').textContent = '請選至少一個分類（勾分類或點子項目）';
+      const data = { name, icon: v.icon, cats: daily ? [] : v.cats, target: parseFloat(v.target) || 0, roll: v.roll };
+      if (isNew) BUDS().push({ id: uid(), start: mon, ...data });
+      else { if (b.roll !== 'keep' && data.roll === 'keep') data.start = mon; Object.assign(b, data); }
+      save(); toast('已儲存'); back();
+    };
+    if ($('#be-del')) $('#be-del').onclick = () => { $('#be-del').outerHTML = '<button class="danger" id="be-del2">確定刪除</button>';
+      $('#be-del2').onclick = () => { db.budgets = BUDS().filter(z => z !== b); save(); toast('已刪除'); back(); }; };
+  };
+  draw();
+}
+
+// ---- 分配預算：自己輸入這次要分多少，再分到每個預算 ----
+function openAlloc(back) {
+  const mon = ymd(new Date()).slice(0, 7), v = { total: '', parts: {} };
+  const draw = () => {
+    const cache = {}, L = BUDS(), mine = ALLOCS().filter(a => a.month === mon);
+    openSheet(`<div class="shead"><button class="txt" id="al-back">‹ 返回</button><b>分配預算</b><span style="width:52px"></span></div>
+      <div class="card alc"><small>這次要分配多少（${CUR.sym}）</small><input id="al-tot" type="number" ${amtAttrs()} min="0" value="${v.total}" placeholder="例如：剛領到的薪水">
+        <small>待分配金額</small><b id="al-rest">${money(0)}</b>
+        <div class="row2"><button type="button" id="al-auto">✨ 自動分配</button><button type="button" id="al-clr">↺ 清除全部</button></div></div>
+      ${L.map(b => { const s = budState(b, mon, cache), need = Math.max(0, r2((+b.target || 0) - s.alloc));
+        return `<div class="card alrow"><div><b>${b.icon || '📦'} ${esc(b.name)}</b><small>剩 ${money(s.left)}${+b.target ? need ? `・尚需 ${money(need)}` : '・✓ 已滿足目標' : ''}</small></div><input class="al-in" data-id="${b.id}" type="number" ${amtAttrs()} min="0" value="${v.parts[b.id] || ''}" placeholder="0"></div>`; }).join('')}
+      <div class="mbal"><span>本次分配</span><b id="al-sum">${money(0)}</b></div>
+      <p class="err" id="al-err"></p>
+      <div class="btns"><button class="primary" id="al-ok">確認分配</button></div>
+      <p class="hint">分到的錢就是這個預算 ${+mon.slice(5, 7)} 月的額度；同一個月可以分好幾次，會加在一起。</p>
+      ${mine.length ? `<div class="sec">${+mon.slice(5, 7)}月已經分配</div><div class="list">${mine.slice().reverse().map(a => `<div class="lrow"><span class="lv big">${money(sumOf(Object.values(a.parts || {}), n => +n || 0))}<small>${a.t ? mdFmt(ymd(new Date(a.t))) : ''}${a.by ? '・' + esc(nm(a.by)) : ''}・${Object.entries(a.parts || {}).map(([id, n]) => { const z = L.find(q => q.id === id); return (z ? z.name : '已刪除') + ' ' + money(+n); }).join('、')}</small></span><button type="button" class="txt" data-undo="${a.id}">撤銷</button></div>`).join('')}</div>` : ''}`);
+    const keep = () => { v.total = $('#al-tot').value; $('#sheet').querySelectorAll('.al-in').forEach(i => { v.parts[i.dataset.id] = i.value; }); };
+    const live = () => { keep(); const sum = r2(sumOf(Object.values(v.parts), n => +n || 0)), rest = r2((parseFloat(v.total) || 0) - sum);
+      $('#al-sum').textContent = money(sum); $('#al-rest').textContent = money(rest); $('#al-rest').className = rest < 0 ? 'neg' : 'pos'; $('#al-err').textContent = ''; };
+    live();
+    $('#al-tot').oninput = live; $('#sheet').querySelectorAll('.al-in').forEach(i => i.oninput = live);
+    $('#al-back').onclick = back;
+    $('#al-clr').onclick = () => { keep(); v.parts = {}; draw(); };
+    $('#al-auto').onclick = () => {
+      keep(); let left = parseFloat(v.total) || 0;
+      if (!(left > 0)) return $('#al-err').textContent = '先輸入這次要分配多少';
+      const c2 = {}; v.parts = {};
+      for (const b of L) { const need = Math.max(0, r2((+b.target || 0) - budState(b, mon, c2).alloc)), put = r2(Math.min(need, left)); if (put > 0) { v.parts[b.id] = put; left = r2(left - put); } }
+      if (!Object.keys(v.parts).length) { draw(); return $('#al-err').textContent = '每個預算都已經滿足目標了（或還沒設目標），請自己填'; }
+      draw();
+    };
+    $('#al-ok').onclick = () => {
+      keep(); const parts = {};
+      for (const [id, n] of Object.entries(v.parts)) { const a = r2(parseFloat(n) || 0); if (a < 0) return $('#al-err').textContent = '金額不能是負的'; if (a > 0) parts[id] = a; }
+      const sum = r2(sumOf(Object.values(parts))), tot = parseFloat(v.total) || 0;
+      if (!sum) return $('#al-err').textContent = '還沒分配任何金額';
+      if (tot && sum > tot + 0.001) return $('#al-err').textContent = '分配的比這次要分的錢還多';
+      ALLOCS().push({ id: uid(), t: Date.now(), by: getMe() || '', month: mon, total: tot || sum, parts });
+      save(); toast(tot && tot > sum ? `已分配，還有 ${money(r2(tot - sum))} 沒分` : '已分配'); back();
+    };
+    $('#sheet').querySelectorAll('[data-undo]').forEach(x => x.onclick = () => {
+      if (!x.dataset.sure) { x.dataset.sure = '1'; x.textContent = '確定撤銷？'; return; }
+      keep(); db.allocs = ALLOCS().filter(a => a.id !== x.dataset.undo); save(); toast('已撤銷'); draw();
+    });
+  };
+  draw();
+}
