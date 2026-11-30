@@ -643,3 +643,21 @@ body.th-money .island.night{background:linear-gradient(#27325A 0%,#3E4C80 40%,#8
 
 /* v3.18 專案平常藏起來 */
 .projadd{display:block;width:100%;text-align:left;background:none;border:0;padding:8px 16px;color:#7A8A9A;font-size:13px}.projadd small{margin-left:8px;color:#A8B2BC;font-size:12px}
+/* v3.20 預算（信封）、分配預算 */
+.bcats{padding:4px 12px}
+.bcat{padding:6px 0;border-bottom:1px solid var(--line)}
+.bcat:last-child{border-bottom:0}
+.bsubs{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px 30px}
+.bsubs button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 11px;font-size:13px;color:var(--text)}
+.bsubs button.on{background:var(--hi);border-color:var(--hi-bd);font-weight:800}
+.bsubs button:disabled{opacity:.35}
+.alc{display:flex;flex-direction:column;gap:6px;text-align:center}
+.alc input{text-align:center;font-size:20px}
+.alc b{font-size:32px;font-weight:800}
+.alc .row2{margin-top:6px}
+.alc .row2 button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px;font-weight:700;color:var(--text)}
+.alrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;margin-bottom:8px}
+.alrow b{font-size:16px}
+.alrow small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.alrow>div{flex:1;min-width:0}
+#sheet .alrow input{width:104px;flex:none;text-align:right;margin:0}
