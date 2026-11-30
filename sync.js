@@ -245,7 +245,7 @@ setTimeout(async () => {
 //  → 錢包同步時把 wallet_inbox 裡的拿進來，變成「⚡ 自動記・待確認」的支出（id＝ib_<inbox id>，兩支手機拿到同一筆也只會有一筆）
 //  token 存在 wallet_tokens（每支手機一個，記著是誰的手機）；SQL：工具/supabase_v314.sql
 // ====================================================================
-const autoParse = s => { const t = String(s || ''); const m = t.match(/\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+[.,]\d{2}(?!\d)|\d+/); return m ? Math.abs(parseFloat(m[0].replace(/,(?=\d{3})/g, '').replace(',', '.'))) || 0 : 0; };   // v3.15 從一串文字找第一個金額
+const autoParse = s => { const t = String(s || ''); const m = t.match(/(?:A?\$|＄|NT\$|AUD\s?)\s?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)/) || t.match(/(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+[.,]\d{2}(?!\d))/) || t.match(/(\d+)/); return m ? Math.abs(parseFloat(m[1].replace(/,(?=\d{3})/g, '').replace(',', '.'))) || 0 : 0; };   // v3.16 先找有 $ 的金額
 const autoKey = () => BK.app + '-autotoken';
 function autoAcct(card) {   // v3.14.1：先看記住的對應；對到兩個以上（例如兩張 Amex）就留空，讓人選一次之後記住
   const c = String(card || '').toLowerCase().trim(); if (!c) return '';
@@ -254,6 +254,14 @@ function autoAcct(card) {   // v3.14.1：先看記住的對應；對到兩個以
   const words = c.split(/[^a-z0-9\u4e00-\u9fff]+/).filter(w => w.length > 1);
   const hit = db.accounts.filter(z => { const n = (z.name || '').toLowerCase().trim(); return n && (c === n || c.includes(n) || n.includes(c) || (z.last4 && c.includes(z.last4)) || words.some(w => w.length > 2 && n.includes(w))); });
   return hit.length === 1 ? hit[0].id : '';
+}
+// v3.17 台幣通知記到台幣帳戶：先找卡名對得到的台幣帳戶，再找任何台幣帳戶，都沒有就開一個「台幣帳戶」（Ben 2026-11-30）
+function autoTwAcct(card) {
+  const tw = db.accounts.filter(a => a.cur === 'TWD');
+  const c = String(card || '').toLowerCase();
+  let a = (c && tw.find(z => (z.name || '').toLowerCase() && (c.includes((z.name || '').toLowerCase()) || (z.name || '').toLowerCase().includes(c)))) || tw[0];
+  if (!a) { a = { id: uid(), name: '台幣帳戶', type: 'bank', cur: 'TWD', last4: '', init: 0, statementDay: '', plans: [], rebates: [] }; db.accounts.push(a); toast('開了一個「台幣帳戶」，台幣的通知會記在這裡'); }
+  return a;
 }
 function autoCat(merchant) {
   const m = String(merchant || '').toLowerCase().trim();
@@ -268,18 +276,23 @@ async function syInbox() {
   if (!rows || !rows.length) return 0;
   let n = 0, tested = false;
   for (const r of rows) {
-    const id = 'ib_' + r.id, amount = autoParse(r.amount);
+    const id = 'ib_' + r.id, rawMode = r.merchant && r.merchant === r.amount;
+    const isTW = HOME !== 'TWD' && /NT\$|TWD|新?台幣|\d\s*元/.test(String(r.amount || ''));   // v3.17 台灣銀行的通知＝台幣
+    const twAmt = isTW ? (String(r.amount).match(/(\d[\d,]*(?:\.\d{1,2})?)\s*元/) || String(r.amount).match(/(?:NT\$|TWD)\s?(\d[\d,]*(?:\.\d{1,2})?)/) || [])[1] : null;
+    const amount = twAmt ? parseFloat(twAmt.replace(/,/g, '')) || 0 : rawMode && !/(\$|＄|AUD|\d[.,]\d{2})/.test(r.amount) ? 0 : autoParse(r.amount);   // v3.16 通知裡沒有像金額的就不是付款通知
     if (!(amount > 0)) { if (!String(r.merchant || '').trim() || /測試|test/i.test(r.merchant)) { autoFlag('test', String(Date.now())); tested = true; } continue; }   // v3.15 沒金額＝手動跑捷徑的測試
     if (db.expenses.some(z => z.id === id)) continue;
+    if (db.expenses.some(z => z.auto && Math.abs((+z.amount || 0) - amount) < 0.005 && Math.abs((z.t || 0) - (Date.parse(r.at) || 0)) < 6e5)) continue;   // v3.16 錢包＋銀行同一筆各跳一次通知 → 10 分鐘內同金額只記一筆
     const date = ymd(new Date(r.at));
     // v3.15 捷徑拿不到「金額／商家／卡片」時，三個欄位都會是同一串文字（整個交易）→ 從裡面挑店名，原文放備註
     const raw = r.merchant && r.merchant === r.amount ? String(r.merchant) : '';
-    const merchant = raw ? (raw.split(/\n|,|·|•/).map(t => t.replace(/[A-Z]{0,3}\$?\s?-?\d[\d,.]*\s?(AUD|USD|NT\$|TWD)?/g, '').trim()).find(t => t && !/^(amex|american express|visa|mastercard|apple pay)$/i.test(t)) || '') : String(r.merchant || '').trim();
-    if (raw) r.card = r.card === raw ? '' : r.card;
+    const merchant = raw ? (raw.split(/\n/).map(t => t.trim()).find(t => t && !/\$|＄|\d[.,]\d{2}/.test(t) && !/^(amex|american express|visa|mastercard|apple pay|錢包|wallet)$/i.test(t)) || '').slice(0, 80) : String(r.merchant || '').trim();   // v3.16 第一行（通知標題）通常就是店名
+    if (raw) { const cm = raw.match(/(?:with|using|使用|用)\s+([^\n.。]+)/i); r.card = r.card === raw ? (cm ? cm[1].trim() : '') : r.card; }   // v3.16 通知內文「… with Amex」
     // 已經有人手動記過同一筆（同金額、前後一天、店名對得上）→ 不再加
     if (db.expenses.some(z => z.type === 'expense' && !z.auto && Math.abs((+z.amount || 0) - amount) < 0.005 && dayGap(z.date, date) <= 1 && sameShop(z.merchant, merchant))) continue;
     const g = autoCat(merchant);
-    db.expenses.push({ id, type: 'expense', amount, cat: g.cat, sub: g.sub, acct: autoAcct(r.card), toAcct: '', plan: '', date, merchant, note: raw ? raw.slice(0, 200) : '', card: String(r.card || '').trim(), t: Date.parse(r.at) || Date.now(), by: r.by || 'shortcut', auto: true });
+    const tw = isTW ? autoTwAcct(r.card) : null;
+    db.expenses.push({ id, type: 'expense', amount, cat: g.cat, sub: g.sub, acct: tw ? tw.id : autoAcct(r.card), ...(tw ? { cur: 'TWD', fxm: 'auto', ...(fxRateOf('TWD') ? { rate: fxRateOf('TWD') } : {}) } : {}), toAcct: '', plan: '', date, merchant, note: raw ? raw.slice(0, 200) : '', card: String(r.card || '').trim(), t: Date.parse(r.at) || Date.now(), by: r.by || 'shortcut', auto: true });
     n++;
   }
   try { await sbRestT('wallet_inbox', 'DELETE', '?id=in.(' + rows.map(r => r.id).join(',') + ')', null, 'return=minimal'); } catch (e) { }
@@ -346,7 +359,7 @@ function openAuto(back) {
     <div id="au-steps">
     ${step(1, '複製這支手機的通行碼', '下一步加入捷徑時，iPhone 會請你貼上它。', `<button class="primary sm" id="au-copy">📋 複製通行碼</button>`)}
     ${step(2, '加入「' + AUTO_SC_NAME + '」捷徑', '按下去會打開「捷徑」App → 按「加入捷徑」→ 問通行碼時<b>貼上</b>。<br>如果加入時沒有問：打開「' + AUTO_SC_NAME + '」捷徑，把最上面「文字」裡的「貼上通行碼」換成你的通行碼（直接貼上）。<br>已經加過的話，會問要不要取代，選「取代」。', AUTO_SC_URL.startsWith('http') ? `<button class="primary sm" id="au-add">＋ 加入捷徑</button>` : '<p class="err">捷徑連結還沒準備好（Adam 還在做）。</p>')}
-    ${step(3, '開啟自動化', '捷徑 App › 下面「自動化」› 右上 ＋ › 選「<b>交易</b>」› 卡片、類別全部勾 › 選「<b>立即執行</b>」› 下一步 › 選「<b>' + AUTO_SC_NAME + '</b>」。<br>「執行前確認」要<b>關掉</b>，不然每次付款都會跳出來問。', `<button class="sm" id="au-open">打開捷徑 App</button> <button class="txt strong" id="au-did">我設定好了</button>`)}
+    ${step(3, '開啟自動化', '捷徑 App › 下面「自動化」› 右上 ＋ › 選「<b>App 通知</b>」› App 選「<b>錢包</b>」› 選「<b>立即執行</b>」、「執行前確認」<b>關掉</b> › 下一步 › 選「<b>新增空白自動化</b>」。<br>加兩個動作：①「<b>文字</b>」：裡面放變數「<b>標題</b>」，換行，再放變數「<b>內文</b>」　②「<b>執行捷徑</b>」：選「' + AUTO_SC_NAME + '」，輸入選「<b>文字</b>」。', `<button class="sm" id="au-open">打開捷徑 App</button> <button class="txt strong" id="au-did">我設定好了</button>`)}
     ${step(4, '測試', '按下去會跑一次捷徑，跑完回到錢包。收到就會打 ✓（測試不會記成一筆帳）。', `<button class="primary sm" id="au-test">▶︎ 測試</button><span class="hint" id="au-tst"></span>`)}
     </div>
     <details class="aumore"><summary>兩張很像的卡（例如兩張 Amex）？</summary><p class="hint">第一次自動記到那張卡時，在「待確認」選一次帳戶，之後就會記住。如果兩張在 Wallet 裡名字一模一樣，就做兩個自動化，各只勾一張卡。</p></details>
