@@ -640,3 +640,6 @@ body.th-money .island.night{background:linear-gradient(#27325A 0%,#3E4C80 40%,#8
 .austep .aub{flex:1}.austep .aub b{display:block;margin-bottom:2px}.austep .aub .hint{margin:2px 0 8px}
 .austep button.sm{padding:8px 14px;font-size:14px;width:auto;display:inline-block}
 .aumore{margin-top:10px}.aumore summary{color:#6A6A6A;font-size:14px;padding:6px 0}
+
+/* v3.18 專案平常藏起來 */
+.projadd{display:block;width:100%;text-align:left;background:none;border:0;padding:8px 16px;color:#7A8A9A;font-size:13px}.projadd small{margin-left:8px;color:#A8B2BC;font-size:12px}
