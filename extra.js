@@ -2119,3 +2119,32 @@ function openAlloc(back) {
   };
   draw();
 }
+
+// ====================================================================
+// v3.21（2026-12-01，Sarah）信用卡繳款：繳費金額（先填好現在欠的全部）＋扣款帳戶 → 記一筆轉帳（扣款帳戶 → 這張卡，日期今天）
+// ====================================================================
+function openPay(a, back) {
+  const c = a.cur || HOME, debt = rC(Math.max(0, -acctBalance(a)), c);
+  const opts = db.accounts.filter(z => z.type !== 'credit' && (z.cur || HOME) === c);
+  const pf = opts.some(z => z.id === a.payFrom) ? a.payFrom : '';
+  openSheet(`<div class="shead"><button class="txt" id="py-back">‹ 返回</button><b>💳 繳款・${esc(a.name)}</b><span style="width:52px"></span></div>
+    <p class="hint">現在欠款：${moneyC(-debt, c)}</p>
+    <label>繳費金額</label>
+    <input id="py-amt" type="number" ${amtAttrsC(c)} min="0" value="${debt || ''}" placeholder="0">
+    <label>扣款帳戶</label>
+    ${opts.length ? `<select id="py-from"><option value="">請選擇</option>${opts.map(z => `<option value="${z.id}"${z.id === pf ? ' selected' : ''}>${esc(z.name)}${z.last4 ? ` (${esc(z.last4)})` : ''}</option>`).join('')}</select>
+    <p class="hint">選一次就會記住，下次不用再選。</p>`
+      : `<p class="empty">還沒有${curInfo(c).name}的銀行或現金帳戶。先到「帳戶」新增一個，才能繳款。</p>`}
+    <p class="hint">會記成一筆「轉帳」（日期今天），不算支出。</p>
+    <p class="err" id="py-err"></p>
+    <div class="btns"><button class="primary" id="py-ok"${opts.length ? '' : ' disabled'}>確定繳款</button></div>`);
+  $('#py-back').onclick = back || closeSheet;
+  $('#py-ok').onclick = () => {
+    const amt = rC(parseFloat($('#py-amt').value) || 0, c), from = $('#py-from') ? $('#py-from').value : '';
+    if (!(amt > 0)) return $('#py-err').textContent = '請填繳費金額';
+    if (!from) return $('#py-err').textContent = '請選扣款帳戶';
+    db.expenses.push({ id: uid(), t: Date.now(), by: getMe(), type: 'transfer', amount: amt, cat: 'transfer', sub: '', acct: from, toAcct: a.id, plan: '', date: ymd(new Date()), merchant: '', note: '' });
+    a.payFrom = from;
+    save(); toast('已繳款'); (back || closeSheet)();
+  };
+}
