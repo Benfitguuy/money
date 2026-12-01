@@ -247,6 +247,28 @@ setTimeout(async () => {
 // ====================================================================
 const autoParse = s => { const t = String(s || ''); const m = t.match(/(?:A?\$|＄|NT\$|AUD\s?)\s?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)/) || t.match(/(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+[.,]\d{2}(?!\d))/) || t.match(/(\d+)/); return m ? Math.abs(parseFloat(m[1].replace(/,(?=\d{3})/g, '').replace(',', '.'))) || 0 : 0; };   // v3.16 先找有 $ 的金額
 const autoKey = () => BK.app + '-autotoken';
+// v3.30 從通知原文整理：錢進來＝收入、找店名、找帳戶（🔍 規則照常見銀行通知寫，要看真的通知再調）
+const AUTO_IN = /money in|you('ve| have) been paid|received|deposit|refund|收到|入帳|轉入|退款/i;
+const AUTO_TITLE = /^(money in|you('ve| have) been paid.*|payment received|錢包|wallet)$/i;
+function autoShop(raw) {
+  const m = String(raw || '').match(/(?:\bat|\bto|\bfrom|paid by|在|於)\s+([^\n$＄]{2,60}?)(?=\s+(?:with|using|for|on|into|via)\b|[.。,，\n]|$)/i);
+  return m ? m[1].trim() : '';
+}
+function autoAcctText(raw) {
+  const t = String(raw || '').toLowerCase(); if (!t) return '';
+  const hit = db.accounts.filter(a => { const n = (a.name || '').toLowerCase().trim(); return (n.length > 2 && t.includes(n)) || (a.last4 && t.includes(String(a.last4))); });
+  return hit.length === 1 ? hit[0].id : '';
+}
+function autoFix() {
+  let ch = false;
+  db.expenses.forEach(x => {
+    if (!x.auto || !x.note) return;
+    if (x.type === 'expense' && x.cat === 'other' && AUTO_IN.test(x.note)) { x.type = 'income'; x.cat = 'other_in'; ch = true; }
+    if (!x.merchant || AUTO_TITLE.test(x.merchant)) { const m = autoShop(x.note); if (m && m !== x.merchant) { x.merchant = m; ch = true; } }
+    if (!x.acct) { const a = autoAcctText(x.note); if (a) { x.acct = a; ch = true; } }
+  });
+  if (ch) save();
+}
 function autoAcct(card) {   // v3.14.1：先看記住的對應；對到兩個以上（例如兩張 Amex）就留空，讓人選一次之後記住
   const c = String(card || '').toLowerCase().trim(); if (!c) return '';
   const map = db.cardMap || {}; if (map[card] && acctOf(map[card])) return map[card];
@@ -287,12 +309,14 @@ async function syInbox() {
     // v3.15 捷徑拿不到「金額／商家／卡片」時，三個欄位都會是同一串文字（整個交易）→ 從裡面挑店名，原文放備註
     const raw = r.merchant && r.merchant === r.amount ? String(r.merchant) : '';
     const merchant = raw ? (raw.split(/\n/).map(t => t.trim()).find(t => t && !/\$|＄|\d[.,]\d{2}/.test(t) && !/^(amex|american express|visa|mastercard|apple pay|錢包|wallet)$/i.test(t)) || '').slice(0, 80) : String(r.merchant || '').trim();   // v3.16 第一行（通知標題）通常就是店名
+    let merchant2 = merchant; if (raw && (!merchant || AUTO_TITLE.test(merchant))) merchant2 = autoShop(raw) || merchant;   // v3.30
     if (raw) { const cm = raw.match(/(?:with|using|使用|用)\s+([^\n.。]+)/i); r.card = r.card === raw ? (cm ? cm[1].trim() : '') : r.card; }   // v3.16 通知內文「… with Amex」
     // 已經有人手動記過同一筆（同金額、前後一天、店名對得上）→ 不再加
     if (db.expenses.some(z => z.type === 'expense' && !z.auto && Math.abs((+z.amount || 0) - amount) < 0.005 && dayGap(z.date, date) <= 1 && sameShop(z.merchant, merchant))) continue;
-    const g = autoCat(merchant);
+    const isIn = !!raw && AUTO_IN.test(raw);   // v3.30
+    const g = isIn ? { cat: 'other_in', sub: '' } : autoCat(merchant);
     const tw = isTW ? autoTwAcct(r.card) : null;
-    db.expenses.push({ id, type: 'expense', amount, cat: g.cat, sub: g.sub, acct: tw ? tw.id : autoAcct(r.card), ...(tw ? { cur: 'TWD', fxm: 'auto', ...(fxRateOf('TWD') ? { rate: fxRateOf('TWD') } : {}) } : {}), toAcct: '', plan: '', date, merchant, note: raw ? raw.slice(0, 200) : '', card: String(r.card || '').trim(), t: Date.parse(r.at) || Date.now(), by: r.by || 'shortcut', auto: true });
+    db.expenses.push({ id, type: isIn ? 'income' : 'expense', amount, cat: g.cat, sub: g.sub, acct: tw ? tw.id : (autoAcct(r.card) || autoAcctText(raw)), ...(tw ? { cur: 'TWD', fxm: 'auto', ...(fxRateOf('TWD') ? { rate: fxRateOf('TWD') } : {}) } : {}), toAcct: '', plan: '', date, merchant: merchant2, note: raw ? raw.slice(0, 200) : '', card: String(r.card || '').trim(), t: Date.parse(r.at) || Date.now(), by: r.by || 'shortcut', auto: true });
     n++;
   }
   try { await sbRestT('wallet_inbox', 'DELETE', '?id=in.(' + rows.map(r => r.id).join(',') + ')', null, 'return=minimal'); } catch (e) { }
@@ -317,15 +341,18 @@ async function sbRestT(table, method, query, body, prefer) {
 // ---- 待確認清單 ----
 const autoList = () => db.expenses.filter(z => z.auto).sort((a, b) => (b.t || 0) - (a.t || 0));
 function autoCard() {
+  autoFix();
   const L = autoList(); if (!L.length) return '';
   return `<button class="card autopend" id="auto-pend"><b>⚡ ${L.length} 筆 Apple Pay 自動記的帳待確認</b><small>點一下補分類、帳戶；確認後就不會再顯示</small></button>`;
 }
 function openPending() {
+  autoFix();
   const L = autoList();
   if (!L.length) { closeSheet(); renderMoney(); return; }
   openSheet(`<div class="shead"><button class="txt" id="ap-close">完成</button><b>⚡ 待確認</b><span></span></div>
     <p class="hint">Apple Pay 付款時自動記的。點一筆打開，改好分類、帳戶後按「儲存」就算確認了。重複的直接刪掉。</p>
-    <div class="list">${L.map(x => `<button class="lrow" data-ap="${x.id}"><span class="ci">${catInfo(x.cat).icon || '⚡'}</span><span class="lv big">${esc(x.merchant || '（沒有店名）')}<small>${x.date}・${x.card ? '刷 ' + esc(x.card) + '・' : ''}${x.acct ? esc((acctOf(x.acct) || {}).name || '') : '<b>還沒選帳戶</b>'}・${esc(catInfo(x.cat).name || '')}</small></span><b>${money(x.amount)}</b></button>`).join('')}</div>
+    <div class="list">${L.map(x => { const c = catInfo(x.cat), sn = typeof subName === 'function' ? subName(x.cat, x.sub) : ''; const inc = x.type === 'income';
+      return `<button class="lrow" data-ap="${x.id}"><span class="ci">${c.icon || '⚡'}</span><span class="lv big">${esc(c.name + (sn ? '・' + sn : ''))}<small>${esc(x.merchant || '（沒有店名）')}　${x.acct ? esc((acctOf(x.acct) || {}).name || '') : '<b>還沒選帳戶</b>'}</small></span><b${inc ? ' class="pos"' : ''}>${inc ? '+' : ''}${money(x.amount)}</b></button>`; }).join('')}</div>
     ${L.length > 1 ? '<div class="btns"><button id="ap-all">全部照現在的分類確認</button></div>' : ''}`);
   $('#ap-close').onclick = () => { closeSheet(); renderMoney(); };
   document.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => { const x = db.expenses.find(z => z.id === b.dataset.ap); if (x) openTx(x); });
@@ -346,31 +373,53 @@ async function autoMakeToken() {
   localStorage.setItem(autoKey(), t); ['copied', 'added', 'auto'].forEach(k => autoFlag(k, ''));
   return t;
 }
-function openAuto(back) {
+function openAuto(back, pg) {   // v3.22（2026-12-01，Sarah）一步一步設定（像 DuoPurse）：開始 → 1 加入捷徑 → 2 開啟自動化 → 3 加入銀行 App → 4 測試
   const b = typeof back === 'function' ? back : null; window.__auBack = back;
   if (!syOn()) { openSheet(`<h3>⚡ Apple Pay 自動記帳</h3><p class="hint">要先登入帳號（設定最上面「帳號同步」），捷徑才知道要記到哪裡。</p><div class="btns"><button id="au-x">${b ? '‹ 返回' : '關閉'}</button></div>`); $('#au-x').onclick = () => b ? b() : closeSheet(); return; }
   const tok = autoTok();
-  if (!tok) { openSheet(`<h3>⚡ Apple Pay 自動記帳</h3><p class="hint">準備中…</p>`); autoMakeToken().then(() => openAuto(back)).catch(e => { toast('做不出通行碼：' + e.message); b ? b() : closeSheet(); }); return; }
-  const done = { 1: !!autoFlag('copied'), 2: !!autoFlag('added'), 3: !!autoFlag('auto'), 4: +(autoFlag('test') || 0) > 0 };
+  if (!tok) { openSheet(`<h3>⚡ Apple Pay 自動記帳</h3><p class="hint">準備中…</p>`); autoMakeToken().then(() => openAuto(back, pg)).catch(e => { toast('做不出通行碼：' + e.message); b ? b() : closeSheet(); }); return; }
+  const done = { 1: !!autoFlag('added'), 2: !!autoFlag('auto'), 3: !!autoFlag('banks'), 4: +(autoFlag('test') || 0) > 0 };
+  if (pg === undefined) pg = window.__auPg !== undefined ? window.__auPg : 0;
+  window.__auPg = pg;
   const who = esc(nm(getMe() || 'ben'));
-  const step = (n, title, body, btn) => `<div class="austep${done[n] ? ' ok' : ''}"><span class="aun">${done[n] ? '✓' : n}</span><div class="aub"><b>${title}</b><p class="hint">${body}</p>${btn || ''}</div></div>`;
-  openSheet(`<div class="shead"><button class="txt" id="au-x">${b ? '‹ 返回' : '關閉'}</button><b>⚡ Apple Pay 自動記帳</b><span></span></div>
-    <p class="hint">用 iPhone／手錶 Apple Pay 付款時，自動在錢包記一筆（⚡ 待確認）。這支手機付的會記成「${who} 記」。<b>每支手機各設定一次</b>。刷實體卡、網購抓不到。</p>
-    <div id="au-steps">
-    ${step(1, '複製這支手機的通行碼', '下一步加入捷徑時，iPhone 會請你貼上它。', `<button class="primary sm" id="au-copy">📋 複製通行碼</button>`)}
-    ${step(2, '加入「' + AUTO_SC_NAME + '」捷徑', '按下去會打開「捷徑」App → 按「加入捷徑」→ 問通行碼時<b>貼上</b>。<br>如果加入時沒有問：打開「' + AUTO_SC_NAME + '」捷徑，把最上面「文字」裡的「貼上通行碼」換成你的通行碼（直接貼上）。<br>已經加過的話，會問要不要取代，選「取代」。', AUTO_SC_URL.startsWith('http') ? `<button class="primary sm" id="au-add">＋ 加入捷徑</button>` : '<p class="err">捷徑連結還沒準備好（Adam 還在做）。</p>')}
-    ${step(3, '開啟自動化', '捷徑 App › 下面「自動化」› 右上 ＋ › 選「<b>App 通知</b>」› App 選「<b>錢包</b>」› 選「<b>立即執行</b>」、「執行前確認」<b>關掉</b> › 下一步 › 選「<b>新增空白自動化</b>」。<br>加兩個動作：①「<b>文字</b>」：裡面放變數「<b>標題</b>」，換行，再放變數「<b>內文</b>」　②「<b>執行捷徑</b>」：選「' + AUTO_SC_NAME + '」，輸入選「<b>文字</b>」。', `<button class="sm" id="au-open">打開捷徑 App</button> <button class="txt strong" id="au-did">我設定好了</button>`)}
-    ${step(4, '測試', '按下去會跑一次捷徑，跑完回到錢包。收到就會打 ✓（測試不會記成一筆帳）。', `<button class="primary sm" id="au-test">▶︎ 測試</button><span class="hint" id="au-tst"></span>`)}
-    </div>
-    <details class="aumore"><summary>兩張很像的卡（例如兩張 Amex）？</summary><p class="hint">第一次自動記到那張卡時，在「待確認」選一次帳戶，之後就會記住。如果兩張在 Wallet 裡名字一模一樣，就做兩個自動化，各只勾一張卡。</p></details>
+  const go = n => openAuto(back, n);
+  const quit = () => { window.__auPg = undefined; clearInterval(window.__auPoll); b ? b() : closeSheet(); };
+  const more = `<details class="aumore"><summary>兩張很像的卡（例如兩張 Amex）？</summary><p class="hint">第一次自動記到那張卡時，在「待確認」選一次帳戶，之後就會記住。如果兩張在 Wallet 裡名字一模一樣，就做兩個自動化，各只勾一張卡。</p></details>
     <details class="aumore"><summary>製作捷徑用的資料（只有 Ben 要用）</summary><p class="hint">在 iPhone 做「錢包自動記帳」捷徑時要貼的兩個值：</p><label>網址</label><div class="cprow"><input readonly id="au-url" value="${esc(SB_URL + '/rest/v1/rpc/wallet_inbox_add')}"><button class="txt strong" data-cp="au-url">複製</button></div><label>apikey</label><div class="cprow"><input readonly id="au-key" value="${esc(SB_KEY)}"><button class="txt strong" data-cp="au-key">複製</button></div></details>
-    <details class="aumore"><summary>重新產生通行碼</summary><p class="hint">手機掉了或想停用舊的捷徑時用。舊的捷徑會失效，要重做第 1、2 步。</p><button class="sm" id="au-new">重新產生</button></details>`);
-  $('#au-x').onclick = () => b ? b() : closeSheet();
+    <details class="aumore"><summary>重新產生通行碼</summary><p class="hint">手機掉了或想停用舊的捷徑時用。舊的捷徑會失效，要重做第 1 步。</p><button class="sm" id="au-new">重新產生</button></details>`;
+  const head = t => `<div class="shead"><button class="txt" id="au-x">${pg === 0 ? (b ? '‹ 返回' : '關閉') : '‹ 上一步'}</button><b>${t}</b><span></span></div>`;
+  const item = (n, title, body) => `<div class="auwrow"><div><b>${title}</b><p class="hint">${body}</p></div>${done[n] ? '<span class="auck">✓</span>' : ''}</div>`;
+  let body = '', btns = '';
+  if (pg === 0) {
+    body = `<div class="aubig">💳🔔</div><b class="auc">通知自動記帳</b>
+      <p class="hint auc">用 iPhone／手錶 Apple Pay 付款、銀行跳通知時，自動在錢包記一筆（⚡ 待確認）。這支手機付的會記成「${who} 記」。<b>每支手機各設定一次</b>。刷實體卡、網購抓不到。</p>
+      ${done[1] || done[2] || done[3] || done[4] ? `<p class="hint auc">${[1, 2, 3, 4].map(n => done[n] ? '✓' : '○').join(' ')}　已完成 ${[1, 2, 3, 4].filter(n => done[n]).length}／4 步</p>` : ''}`;
+    btns = `<button class="primary" id="au-go">${done[1] ? '繼續設定' : '開始設定'}</button>`;
+  } else if (pg === 1) {
+    body = item(1, '按「加入捷徑」', '會打開捷徑 App。通行碼已經先幫你複製好，問你的時候按「<b>貼上</b>」。加好後回到錢包。')
+      + `<p class="hint">已經加過的話，會問要不要取代，選「取代」。<br>如果加入時沒有問通行碼：打開「${AUTO_SC_NAME}」捷徑，把最上面「文字」裡的「貼上通行碼」換成你的通行碼（直接貼上）。</p>`
+      + (AUTO_SC_URL.startsWith('http') ? '' : '<p class="err">捷徑連結還沒準備好（Adam 還在做）。</p>');
+    btns = done[1] ? `<button class="primary" id="au-next">下一步</button><button class="txt" id="au-add">再加入一次</button>` : `<button class="primary" id="au-add"${AUTO_SC_URL.startsWith('http') ? '' : ' disabled'}>加入捷徑</button>`;
+  } else if (pg === 2) {
+    body = item(2, '讓捷徑收到通知就自動跑', `打開捷徑 App，點「<b>${AUTO_SC_NAME}</b>」<br>→ 最上面加開始條件「<b>當我收到來自 App 的通知時</b>」<br>→ App 選「<b>錢包</b>」，存好`);
+    btns = done[2] ? `<button class="primary" id="au-next">下一步</button><button class="txt" id="au-open">打開捷徑 App</button>` : `<button class="primary" id="au-open">打開捷徑 App</button><button class="txt strong" id="au-did">我設定好了</button>`;
+  } else if (pg === 3) {
+    body = item(3, '把你的銀行 App 也勾進去', '剛剛選「錢包」的地方，再勾你的銀行、信用卡 App，它們跳通知時也會自動記帳。<br>以後想再加：捷徑 App › 點「' + AUTO_SC_NAME + '」› 最上面的通知 › App。');
+    btns = done[3] ? `<button class="primary" id="au-next">下一步</button><button class="txt" id="au-open">打開捷徑 App</button>` : `<button class="primary" id="au-open">打開捷徑 App</button><button class="txt strong" id="au-did">我加好了／不用加</button>`;
+  } else {
+    body = item(4, '按「執行測試」', '會跑一次捷徑，跑完請自己回到錢包。收到就會打 ✓（測試不會記成一筆帳）。') + '<p class="hint" id="au-tst"></p>';
+    btns = done[4] ? `<button class="primary" id="au-end">完成</button><button class="txt" id="au-test">再測一次</button>` : `<button class="primary" id="au-test">執行測試</button>`;
+  }
+  const title = pg === 0 ? '⚡ Apple Pay 自動記帳' : ['', '加入捷徑', '開啟自動化', '加入你的銀行 App', '測試'][pg] + `（${pg}/4）`;
+  openSheet(`${head(title)}<div id="au-steps" class="auwz">${body}</div><div class="btns auwbtn">${btns}</div>${more}`);
+  $('#au-x').onclick = () => pg === 0 ? quit() : go(pg - 1);
   document.querySelectorAll('[data-cp]').forEach(x => x.onclick = () => { const i = $('#' + x.dataset.cp); i.select(); try { navigator.clipboard.writeText(i.value).then(() => toast('複製了')); } catch (e) { document.execCommand('copy'); toast('複製了'); } });
-  $('#au-copy').onclick = () => { const ok = () => { autoFlag('copied', '1'); toast('複製了'); openAuto(back); }; try { navigator.clipboard.writeText(tok).then(ok, () => { prompt('複製這串：', tok); ok(); }); } catch (e) { ok(); } };
-  if ($('#au-add')) $('#au-add').onclick = () => { if (!autoFlag('copied')) { try { navigator.clipboard.writeText(tok); autoFlag('copied', '1'); } catch (e) { } } autoFlag('added', '1'); location.href = AUTO_SC_URL; setTimeout(() => openAuto(back), 800); };
-  $('#au-open').onclick = () => { location.href = 'shortcuts://'; };
-  $('#au-did').onclick = () => { autoFlag('auto', '1'); openAuto(back); };
-  $('#au-test').onclick = () => { autoFlag('teststart', String(Date.now())); $('#au-tst').textContent = ' 等待中…回到錢包後幾秒內會收到'; let k = 0; clearInterval(window.__auPoll); window.__auPoll = setInterval(() => { if (++k > 30 || !$('#au-steps') || +(autoFlag('test') || 0) > +autoFlag('teststart')) return clearInterval(window.__auPoll); syInbox(); }, 3000); location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(AUTO_SC_NAME); };
-  $('#au-new').onclick = () => { autoFlag('test', ''); autoMakeToken().then(() => { toast('換新的通行碼了，請重做第 1、2 步'); openAuto(back); }).catch(e => toast('做不出來：' + e.message)); };
+  if ($('#au-go')) $('#au-go').onclick = () => go(!done[1] ? 1 : !done[2] ? 2 : !done[3] ? 3 : 4);
+  if ($('#au-next')) $('#au-next').onclick = () => go(pg + 1);
+  if ($('#au-end')) $('#au-end').onclick = quit;
+  if ($('#au-add')) $('#au-add').onclick = () => { try { navigator.clipboard.writeText(tok); } catch (e) { } autoFlag('copied', '1'); autoFlag('added', '1'); location.href = AUTO_SC_URL; setTimeout(() => go(1), 800); };
+  if ($('#au-open')) $('#au-open').onclick = () => { location.href = 'shortcuts://'; };
+  if ($('#au-did')) $('#au-did').onclick = () => { autoFlag(pg === 2 ? 'auto' : 'banks', '1'); go(pg); };
+  if ($('#au-test')) $('#au-test').onclick = () => { autoFlag('teststart', String(Date.now())); $('#au-tst').textContent = '等待中…回到錢包後幾秒內會收到'; let k = 0; clearInterval(window.__auPoll); window.__auPoll = setInterval(() => { if (++k > 30 || !$('#au-steps')) return clearInterval(window.__auPoll); if (+(autoFlag('test') || 0) > +autoFlag('teststart')) { clearInterval(window.__auPoll); return go(4); } syInbox(); }, 3000); location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(AUTO_SC_NAME); };
+  $('#au-new').onclick = () => { autoFlag('test', ''); autoMakeToken().then(() => { toast('換新的通行碼了，請重做第 1 步'); go(1); }).catch(e => toast('做不出來：' + e.message)); };
 }
