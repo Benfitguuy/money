@@ -1,7 +1,7 @@
 'use strict';
 // 我們的錢包（Sarah & Ben 的記帳 App）— 從「我們的行事曆」拆出來的獨立 App；v3.0 起畫面上叫「澳洲版」
 // 資料存在這支手機（localStorage：our-wallet-v1）；之後接雲端同步時只要換掉 Store。
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 const WEEK = '日一二三四五六';
 const NAMES = { ben: '<img class="av" src="icons/boy.svg" alt="">Ben', sarah: '<img class="av" src="icons/girl.svg" alt="">Sarah', both: '♥ 一起' };
 
