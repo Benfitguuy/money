@@ -665,3 +665,9 @@ body.th-money .island.night{background:linear-gradient(#27325A 0%,#3E4C80 40%,#8
 /* v3.24 修改這筆：右上角刪除、下面大的儲存 */
 .txt.deltxt{color:var(--both-bd);font-weight:800}
 .btns .savebig,body.th-money .btns .savebig{background:#4E7F55;color:#fff;font-weight:800;font-size:17px;padding:14px}
+
+/* v3.26 訂閱 */
+.mtabs.mt4{grid-template-columns:repeat(4,1fr)}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;background:var(--card);border:0;border-radius:14px;padding:12px;margin-bottom:6px;font:inherit;color:inherit;text-align:left}
+.srow .sl{display:flex;flex-direction:column;min-width:0}.srow small{font-size:12px;color:var(--muted);font-weight:normal}
+.subtot{display:flex;justify-content:space-between;align-items:center}
