@@ -332,6 +332,9 @@ function editAccount(a, back, draft) {
       <div id="a-fdbox"><div class="fdrow"><input id="a-fd" type="number" inputmode="numeric" min="1" max="90" value="${v.freeDays || ''}" placeholder="例如：55"><span>天</span></div></div>
       <div id="a-pdbox"><input id="a-pd" type="number" inputmode="numeric" min="1" max="31" value="${v.payDay || ''}" placeholder="每月幾號繳，例如：5"></div>
       <p class="hint due-preview" id="a-due"></p>
+      <label>扣款帳戶 <span class="opt-tag">可不填</span></label>
+      <select id="a-pf"><option value="">不設定</option>${db.accounts.filter(z => z.type !== 'credit' && (!a || z.id !== a.id)).map(z => `<option value="${z.id}"${z.id === v.payFrom ? ' selected' : ''}>${esc(z.name)}${z.last4 ? ` (${esc(z.last4)})` : ''}</option>`).join('')}</select>
+      <p class="hint">平常用哪個帳戶繳這張卡。按「💳 繳款」時會從這裡扣。</p>
       <div class="fsec">回饋方案（里程、現金回饋） <button class="txt strong" id="a-addplan" type="button">＋ 新增</button></div>
       <div class="list">${plans.length ? plans.map((p, n) => `<button type="button" class="lrow" data-pn="${n}"><span class="lv big">${esc(planLabel(p))}${p.isDefault ? '<small>預設</small>' : ''}${p.cap ? `<small>每期上限 ${p.kind === 'cash' ? money(p.cap) : p.cap + ' 哩'}</small>` : ''}</span><span class="chev">›</span></button>`).join('')
         : '<p class="empty" style="padding:10px 12px">還沒有回饋方案。例如里程卡：按「＋ 新增」→ 里程回饋 → 每花 A$2.5 累積 1 哩。</p>'}</div></div>
@@ -365,7 +368,7 @@ function editAccount(a, back, draft) {
   $('#a-last4').oninput = () => { $('#a-last4').value = $('#a-last4').value.replace(/\D/g, '').slice(0, 4); };
   $('#a-cancel').onclick = back || closeSheet;
   // 去新增／修改回饋方案：先收好表單，方案頁按儲存或取消都回到這裡
-  const keep = () => ({ cur: $('#a-cur').value, name: curName(), type, last4: $('#a-last4').value, statementDay: $('#a-sd').value, payDay: $('#a-pd').value, payMode: pm, freeDays: $('#a-fd').value, bal: $('#a-bal').value, plans });
+  const keep = () => ({ cur: $('#a-cur').value, name: curName(), type, last4: $('#a-last4').value, statementDay: $('#a-sd').value, payDay: $('#a-pd').value, payMode: pm, freeDays: $('#a-fd').value, payFrom: $('#a-pf').value, bal: $('#a-bal').value, plans });
   $('#a-addplan').onclick = () => { const d = keep(); editPlan(d, null, () => editAccount(a, back, d)); };
   $('#sheet').querySelectorAll('[data-pn]').forEach(b => b.onclick = () => { const d = keep(); editPlan(d, plans[+b.dataset.pn], () => editAccount(a, back, d)); });
   $('#a-save').onclick = () => {
@@ -379,7 +382,7 @@ function editAccount(a, back, draft) {
     const fd = parseInt($('#a-fd').value, 10), cr = type === 'credit';
     const cc = $('#a-cur').value; if (cc && cc !== HOME) acc.cur = cc; else delete acc.cur;
     Object.assign(acc, { name, type, last4: type === 'cash' ? '' : $('#a-last4').value, statementDay: cr && sd >= 1 && sd <= 28 ? sd : '',
-      payMode: cr ? pm : '', payDay: cr && pm === 'day' && pd >= 1 && pd <= 31 ? pd : '', freeDays: cr && pm === 'free' && fd >= 1 && fd <= 90 ? fd : '' });
+      payMode: cr ? pm : '', payDay: cr && pm === 'day' && pd >= 1 && pd <= 31 ? pd : '', freeDays: cr && pm === 'free' && fd >= 1 && fd <= 90 ? fd : '', payFrom: cr ? $('#a-pf').value : '' });   // v3.21 扣款帳戶
     if (type === 'credit') {                    // v2.5 方案在這裡存；刪掉的方案，以前套用它的帳改成不套用
       const ids = new Set(plans.map(p => p.id));
       db.expenses.forEach(x => { if (x.acct === acc.id && x.plan && !ids.has(x.plan)) x.plan = ''; });
@@ -412,7 +415,7 @@ function openCard(a) {
       <p class="hint">${r.n} 筆</p>
       ${(() => { const n = nextDue(a); if (!n) return '<p class="hint">還沒設繳費日（按右上角「編輯」）。</p>'; const left = Math.round((parseYmd(n.due) - parseYmd(ymd(new Date()))) / 864e5);
         return `<div class="mbal"><span>下次繳費${n.s ? `（${mdFmt(n.s)} 結算那期）` : ''}</span><b class="${left <= 3 ? 'neg' : ''}">${mdFmt(n.due)}・${left ? `還有 ${left} 天` : '今天'}</b></div>`; })()}</div>
-    <div class="btns" style="margin:0 0 12px"><button id="k-recon">🧾 對帳</button></div>
+    <div class="btns" style="margin:0 0 12px"><button id="k-pay">💳 繳款</button><button id="k-recon">🧾 對帳</button></div>
     <div class="card">
       <div class="mbal" style="border:0;margin:0;padding:0"><span>本期預估回饋</span><b class="pos">${rebateText(r.cash, r.miles)}</b></div>
       ${r.lines.map(l => `<div class="pline"><span>${esc(planLabel(l.p))}<small>消費 ${money(l.spend)}${l.p.cap ? `・上限 ${l.p.kind === 'cash' ? money(l.p.cap) : num1(l.p.cap) + ' 哩'}` : ''}</small></span>
@@ -430,6 +433,7 @@ function openCard(a) {
     ${got.length ? `<p class="hint">累計拿到：${rebateText(got.filter(g => g.kind === 'cash').reduce((s, g) => s + g.value, 0), got.filter(g => g.kind === 'miles').reduce((s, g) => s + g.value, 0))}</p>` : ''}`);
   $('#k-close').onclick = () => { closeSheet(); renderMoney(); };
   $('#k-recon').onclick = () => openRecon(a, () => openCard(a));
+  $('#k-pay').onclick = () => openPay(a, () => openCard(a));   // v3.21
   $('#k-edit').onclick = () => editAccount(a, () => openCard(a));
   $('#k-addplan').onclick = () => editAccount(a, () => openCard(a));
   $('#k-addreb').onclick = () => editRebate(a, null);
