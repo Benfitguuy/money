@@ -70,7 +70,7 @@ const money = n => (n < 0 ? '-' : '') + 'A$' + Math.abs(Math.round(n * 100) / 10
 const num1 = n => (Math.round(n * 10) / 10).toLocaleString('en-AU', { maximumFractionDigits: 1 });
 const txType = x => x.type || 'expense';
 let moneyMonth = ymd(new Date()).slice(0, 7);
-let moneyTab = 'acct', statKind = 'expense', statBy = 'cat';
+let moneyTab = 'acct', statKind = 'expense', statBy = 'cat', statOwn = 'home';   // v3.27 statOwn：home 家裡／biz 工作室
 
 // ---------- 資料整理（第一次打開、或從舊版升級） ----------
 if (!db.accounts) db.accounts = [];
@@ -90,6 +90,7 @@ if (!db.catv) {
   db.catv = 2; save();
 }
 const catsOf = kind => db.cats.filter(c => c.kind === kind);
+// v3.28：工作室分類的資料整理搬到 extra.js bizMigrate()（只有打開工作室功能的帳號才做）
 function catInfo(k) { return SPECIAL[k] || db.cats.find(c => c.k === k) || { icon: '🏷️', name: '其他', color: '#E9E9E6', subs: [] }; }
 const subName = (k, s) => { const c = catInfo(k); const z = (c.subs || []).find(q => q.k === s); return z ? z.name : ''; };
 const catIcon = (k, cls = 'ci') => { const c = catInfo(k); return `<span class="${cls}" style="background:${c.color}">${c.icon}</span>`; };
@@ -195,6 +196,7 @@ function renderMoney() {
   } else if (moneyTab === 'stat') {
     document.querySelectorAll('.st-kind button').forEach(b => b.classList.toggle('on', b.dataset.k === statKind));
     document.querySelectorAll('.st-by button').forEach(b => b.classList.toggle('on', b.dataset.b === statBy));
+    document.querySelectorAll('.st-own button').forEach(b => b.classList.toggle('on', b.dataset.o === statOwn));
     const rows = statRows(list, statKind);
     const total = rows.reduce((s, x) => s + x.amount, 0);
     const groups = {};
@@ -216,7 +218,7 @@ function renderMoney() {
       : (k === '_none' ? '沒有帳戶（別人先付）' : (ACCT_T[(acctOf(k) || {}).type] || { icon: '' }).icon + ' ' + esc(acctName(k) || '（已刪除的帳戶）'));
     const subsOf = g => { const e = Object.entries(g.subs); return e.length > 1 || (e.length === 1 && e[0][0] !== '（沒選子項目）')
       ? `<div class="subsum">${e.sort((a, b) => b[1] - a[1]).map(([n, v]) => `<span>${esc(n)} ${money(v)}</span>`).join('')}</div>` : ''; };
-    $('#money-stat-body').innerHTML = `<div class="card">${sum}</div>` + (arr.length ? `
+    $('#money-stat-body').innerHTML = ownSum(list) + (arr.length ? `
       <div class="card donut"><svg viewBox="0 0 180 180" width="190" height="190"><circle r="70" cx="90" cy="90" fill="none" stroke="var(--line2)" stroke-width="26"/>${ring}</svg>
         <div class="dc"><span>${statKind === 'expense' ? '支出' : '收入'}</span><b>${money(total)}</b></div></div>
       ${arr.map(([k, g], i) => `<div class="srank"><span class="sl">${label(k)}</span><b>${money(g.sum)}</b>
@@ -888,6 +890,7 @@ function bindMoney() {
   document.querySelectorAll('.mntabs button').forEach(b => b.onclick = () => { moneyTab = b.dataset.tab; renderMoney(); $('.mscroll').scrollTop = 0; });
   document.querySelectorAll('.st-kind button').forEach(b => b.onclick = () => { statKind = b.dataset.k; renderMoney(); });
   document.querySelectorAll('.st-by button').forEach(b => b.onclick = () => { statBy = b.dataset.b; renderMoney(); });
+  document.querySelectorAll('.st-own button').forEach(b => b.onclick = () => { statOwn = b.dataset.o; renderMoney(); });
   $('#money-acct').onclick = e => { if (homeClick(e)) return; const b = e.target.closest('.arow'); if (b) openAccount(db.accounts.find(a => a.id === b.dataset.id)); };
   $('#csv-file').onchange = e => { const inp = e.target, f = inp.files && inp.files[0]; if (f) readPicked(f, importAny, () => { inp.value = ''; }); };   // v3.12.3 讀完才清
   $('#sheetwrap').addEventListener('click', e => { if (e.target.id === 'sheetwrap') closeSheet(); });
