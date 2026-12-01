@@ -368,7 +368,7 @@ function manageCats(kind) {
   const list = catsOf(kind);
   openSheet(`<div class="shead"><button class="txt" id="m-close">完成</button><b>${kind === 'income' ? '收入' : '支出'}分類</b><button class="txt strong" id="m-add">＋ 新增</button></div>
     <div class="flower-strip">${FLOWERS(9, 36)}</div>
-    <div class="list">${list.map((c, n) => `<div class="lrow catm"><button class="cm-main" data-k="${c.k}">${catIcon(c.k)}<span class="lv big">${esc(c.name)}<small>${c.subs.length ? c.subs.length + ' 個子項目・' : ''}${used(c.k)} 筆</small></span></button>
+    <div class="list">${list.map((c, n) => `<div class="lrow catm"><button class="cm-main" data-k="${c.k}">${catIcon(c.k)}<span class="lv big">${esc(c.name)}<small>${c.subs.length ? c.subs.length + ' 個子項目・' : ''}${used(c.k)} 筆${bizOn && c.biz ? '・💼 工作室' : ''}</small></span></button>
       <span class="cm-grip" aria-hidden="true">≡</span></div>`).join('')}</div>
     <p class="hint">🌷 點分類可以改名字、圖示、顏色、子項目。<b>久按一下再上下拖</b>可以排順序（記錄時照這個順序）。</p>`);
   $('#m-close').onclick = () => { closeSheet(); renderMoney(); };
@@ -395,8 +395,8 @@ function manageCats(kind) {
 }
 function editCat(kind, c) {
   const isNew = !c;
-  const v = c ? { name: c.name, icon: c.icon, color: c.color, subs: c.subs.map(s => ({ ...s })) } : { name: '', icon: '🏷️', color: CAT_COLORS[0], subs: [] };
-  const read = () => { if (!$('#c-name')) return; v.name = $('#c-name').value.trim();
+  const v = c ? { name: c.name, icon: c.icon, color: c.color, biz: !!c.biz, subs: c.subs.map(s => ({ ...s })) } : { name: '', icon: '🏷️', color: CAT_COLORS[0], biz: false, subs: [] };
+  const read = () => { if (!$('#c-name')) return; v.name = $('#c-name').value.trim(); if ($('#c-biz')) v.biz = $('#c-biz').checked;
     const ic = $('#c-icon').value.trim(); if (ic) v.icon = [...ic].slice(0, 2).join('');
     v.subs = [...$('#sheet').querySelectorAll('.subr input')].map(i => ({ k: i.dataset.k || uid(), name: i.value.trim() })); };
   const draw = () => {
@@ -406,6 +406,7 @@ function editCat(kind, c) {
       <label>圖示（點一個，或在右邊貼任何表情符號）</label>
       <div class="icongrid">${CAT_ICONS.map(i => `<button type="button" class="${i === v.icon ? 'on' : ''}">${i}</button>`).join('')}<input id="c-icon" class="iconin" value="" placeholder="貼上"></div>
       <label>顏色</label><div class="colors">${CAT_COLORS.map(col => `<button type="button" data-c="${col}" class="${col === v.color ? 'on' : ''}" style="background:${col}"></button>`).join('')}</div>
+      ${bizOn ? `<label class="check"><input type="checkbox" id="c-biz"${v.biz ? ' checked' : ''}> 💼 工作室的分類（統計時算在工作室，不算家裡）</label>` : ''}
       <div class="fsec">子項目 <button class="txt strong" id="c-addsub" type="button">＋ 新增子項目</button></div>
       ${v.subs.map((s, n) => `<div class="rider subr"><input data-k="${s.k}" value="${esc(s.name)}" placeholder="子項目名稱"><span></span><button type="button" class="r-x" data-n="${n}" aria-label="刪除">✕</button></div>`).join('')
         || '<p class="hint" style="margin-top:0">沒有子項目也可以。</p>'}
@@ -420,11 +421,11 @@ function editCat(kind, c) {
       read(); if (!v.name) return $('#c-err').textContent = '請寫名稱';
       if (catsOf(kind).some(z => z.name === v.name && z !== c)) return $('#c-err').textContent = '已經有同名的分類';
       const subs = v.subs.filter(s => s.name);
-      if (isNew) db.cats.push({ k: 'c_' + uid(), kind, name: v.name, icon: v.icon, color: v.color, subs });
+      if (isNew) db.cats.push({ k: 'c_' + uid(), kind, name: v.name, icon: v.icon, color: v.color, subs, biz: v.biz });
       else {
         const gone = c.subs.filter(s => !subs.some(z => z.k === s.k)).map(s => s.k);       // 刪掉的子項目：那幾筆只留大分類
         db.expenses.forEach(x => { if (x.cat === c.k && gone.includes(x.sub)) x.sub = ''; });
-        Object.assign(c, { name: v.name, icon: v.icon, color: v.color, subs });
+        Object.assign(c, { name: v.name, icon: v.icon, color: v.color, subs, biz: v.biz });
       }
       save(); toast('已儲存'); manageCats(kind);
     };
@@ -804,10 +805,11 @@ const projInfo = id => PROJS().find(p => p.id === id) || PROJS().find(p => p.id 
 const projOf = x => x.proj && PROJS().some(p => p.id === x.proj) ? x.proj : PROJ_DAILY;
 let statProj = '';
 function statRows(list, kind) {               // 統計用：每一筆攤成 { cat, sub, acct, proj, amount }
-  const out = [];
+  const out = [], ob = statOwn === 'biz', own = c => !bizOn || catBiz(c) === ob;   // v3.27 只算家裡或工作室的分類（v3.28 沒打開就全部算）
   for (const x of list) {
     if (txType(x) !== kind || (statProj && projOf(x) !== statProj)) continue;
-    if (kind === 'expense') { let first = true; for (const p of expParts(x)) if (p.amount > 0) { out.push({ ...p, acct: x.acct || '_none', proj: projOf(x), first }); first = false; } }
+    if (kind !== 'expense' && !own(x.cat)) continue;
+    if (kind === 'expense') { let first = true; for (const p of expParts(x)) if (p.amount > 0 && own(p.cat)) { out.push({ ...p, acct: x.acct || '_none', proj: projOf(x), first }); first = false; } }
     else if (hv(x) > 0) out.push({ cat: x.cat, sub: x.sub, acct: x.acct, proj: projOf(x), amount: hv(x), first: true });
   }
   return out;
@@ -858,6 +860,9 @@ function xrowHtml(x) {
   const sub = t === 'transfer' ? `${esc(acctName(x.acct) || '?')} → ${esc(acctName(x.toAcct) || '?')}`
     : [multi ? x.splits.map(s => catInfo(s.cat).name + (subName(s.cat, s.sub) ? '・' + subName(s.cat, s.sub) : '') + ' ' + moneyC(s.amt, x.cur || HOME)).join('・') : sn ? c.name + '・' + sn : '',
       x.owedTo ? x.owedTo + ' 先付' : acctName(x.acct), x.note && x.merchant ? x.merchant : ''].filter(Boolean).map(esc).join('・');
+  const plain = (t === 'expense' || t === 'income') && !multi;   // v3.25
+  const sub2 = plain ? [x.merchant, x.owedTo ? x.owedTo + ' 先付' : acctName(x.acct), x.note].filter(Boolean).map(esc).join('　') : sub;
+  const ttl = plain ? c.name + (sn ? '・' + sn : '') : (x.note || x.merchant || sn || c.name);
   const tags = [];
   if (x.inst) tags.push(`分期 ${x.inst.k}/${x.inst.n}`);
   if (x.share && x.share.length) tags.push(myAmt(x) > 0 ? '分帳' : '代墊');
@@ -867,7 +872,7 @@ function xrowHtml(x) {
   const amt = t === 'expense' && full && mine <= 0 ? `<b>${money(x.amount)}</b>`
     : `<b class="${t === 'income' ? 'pos' : t === 'expense' ? 'neg' : ''}">${t === 'income' ? '+' : t === 'expense' ? '-' : t === 'adjust' ? (x.amount >= 0 ? '+' : '-') : ''}${money(t === 'expense' ? mine : x.amount).replace('-', '')}${full && mine > 0 ? `<small class="tot">總額 ${money(x.amount)}</small>` : ''}</b>`;
   return `<button class="xrow${t === 'adjust' ? ' adj' : ''}${x.date > today ? ' future' : ''}" data-id="${x.id}">${multi ? '<span class="ci" style="background:#EFE9DD">🧩</span>' : catIcon(t === 'transfer' || t === 'adjust' ? t : x.cat)}
-    <span class="xt"><span class="xtn">${esc(x.note || x.merchant || sn || c.name)}${byTag(x)}${tags.map(g => `<em class="xtag">${esc(g)}</em>`).join('')}${x.rc ? '<em class="xtag rc">✓ 已對帳</em>' : ''}</span>${sub ? `<small>${sub}</small>` : ''}</span>
+    <span class="xt"><span class="xtn">${esc(ttl)}${byTag(x)}${tags.map(g => `<em class="xtag">${esc(g)}</em>`).join('')}${x.rc ? '<em class="xtag rc">✓ 已對帳</em>' : ''}</span>${sub2 ? `<small>${sub2}</small>` : ''}</span>
     ${fxAmt(x, amt)}</button>`;
 }
 function openTx(x) { const t = txType(x); if (t === 'adjust') openAdjust(x); else if (t === 'debt') openDebt(x); else openExpense(x); }
@@ -1244,6 +1249,10 @@ function editProject(p, saved, back) {
 // ---- 統計頁：專案篩選、依專案＋預算 ----
 function statExtras() {
   const sel = $('#st-proj'); if (!sel) return;
+  const subMode = statBy === 'sub';   // v3.26 訂閱：不用支出／收入和專案篩選
+  document.querySelector('.st-own').style.display = bizOn ? '' : 'none';   // v3.28
+  document.querySelector('.st-kind').style.display = subMode ? 'none' : ''; document.querySelector('.projbar').style.display = subMode ? 'none' : '';
+  if (subMode) return renderSubs();
   if (statProj && !PROJS().some(p => p.id === statProj)) statProj = '';
   sel.innerHTML = `<option value="">全部專案</option>` + PROJS().map(p => `<option value="${p.id}"${p.id === statProj ? ' selected' : ''}>${p.icon || '📁'} ${esc(p.name)}</option>`).join('');
   sel.onchange = () => { statProj = sel.value; renderMoney(); };
@@ -2195,3 +2204,99 @@ function openPay(a, back) {
     save(); toast('已繳款'); (back || closeSheet)();
   };
 }
+
+// ==== v3.26 訂閱（統計頁「訂閱」）：db.subs = [{ id, name, amount, cycle: 'm'|'y', mon, day, acct }]。只是清單：扣款日不記帳、不提醒 ====
+const SUBS = () => db.subs || (db.subs = []);
+const subMonthly = s => s.cycle === 'y' ? (+s.amount || 0) / 12 : (+s.amount || 0);
+const subWhen = s => s.cycle === 'y' ? `每年 ${s.mon} 月 ${s.day} 號` : `每月 ${s.day} 號`;
+function renderSubs() {
+  const sbz = bizOn && statOwn === 'biz', ck = sbz ? 'biznet' : 'net';   // v3.29 工作室看公司的訂閱和「公司網路訂閱」
+  const subs = SUBS().filter(s => !bizOn || !!s.biz === sbz).sort((a, b) => (a.cycle === b.cycle ? 0 : a.cycle === 'y' ? 1 : -1) || (+a.mon || 0) - (+b.mon || 0) || +a.day - +b.day);
+  const tot = subs.reduce((t, s) => t + subMonthly(s), 0);
+  const cat = (db.cats || []).find(c => c.k === ck);
+  const g = {}; let n = 0;
+  const ownOk = !cat || !bizOn || catBiz(ck) === sbz;   // v3.27
+  if (cat && ownOk) for (const x of db.expenses) if (x.date.slice(0, 7) === moneyMonth && txType(x) === 'expense')
+    for (const p of expParts(x)) if (p.cat === ck && p.amount > 0) { const sn = subName(ck, p.sub) || '（沒選子項目）'; g[sn] = (g[sn] || 0) + p.amount; n += p.amount; }
+  const mm = +moneyMonth.slice(5, 7), when = moneyMonth === ymd(new Date()).slice(0, 7) ? '這個月' : mm + ' 月';
+  $('#money-stat-body').innerHTML = `<div class="sec">我的訂閱</div>
+    ${subs.length ? subs.map(s => `<button class="srow" data-sub="${s.id}"><span class="sl"><b>${esc(s.name)}</b><small>${subWhen(s)}${s.acct && acctName(s.acct) ? '・' + esc(acctName(s.acct)) : ''}</small></span><b>${money(+s.amount || 0)}${s.cycle === 'y' ? '<small>／年</small>' : ''}</b></button>`).join('')
+      : '<p class="empty">還沒有訂閱，按下面「＋ 新增訂閱」加第一個</p>'}
+    ${subs.length ? `<div class="card subtot"><span>每月合計</span><b>${money(tot)}</b></div>${subs.some(s => s.cycle === 'y') ? '<p class="hint">每年扣一次的，用金額 ÷ 12 算進每月合計。</p>' : ''}` : ''}
+    <div class="btns"><button id="sb-new">＋ 新增訂閱</button></div>
+    <div class="sec">${when}實際花的${cat ? `（${esc(cat.name)}）` : ''}</div>
+    ${!cat ? `<p class="empty">找不到「${sbz ? '公司網路訂閱' : '網路訂閱 / 手機網費'}」這個分類</p>` : !ownOk ? `<p class="empty">這個分類算${catBiz('net') ? '💼 工作室' : '🏠 家裡'}的，切到那邊才看得到</p>`
+      : n ? Object.entries(g).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="srank"><span class="sl">${esc(k)}</span><b>${money(v)}</b></div>`).join('') + `<div class="card subtot"><span>合計</span><b>${money(n)}</b></div>`
+      : `<p class="empty">${when}這個分類還沒有記帳</p>`}`;
+  $('#money-stat-body').querySelectorAll('[data-sub]').forEach(b => b.onclick = () => editSub(SUBS().find(s => s.id === b.dataset.sub)));
+  $('#sb-new').onclick = () => editSub(null);
+}
+function editSub(s) {
+  const isNew = !s, td = new Date(), v = { name: '', amount: '', cycle: 'm', mon: td.getMonth() + 1, day: td.getDate(), acct: '', ...(s || {}) };
+  const nums = (a, b, cur) => Array.from({ length: b - a + 1 }, (_, i) => a + i).map(i => `<option value="${i}"${+cur === i ? ' selected' : ''}>${i}</option>`).join('');
+  openSheet(`<div class="shead"><button class="txt" id="sb-cancel">取消</button><b>${isNew ? '新增訂閱' : '修改訂閱'}</b><button class="txt strong" id="sb-save">儲存</button></div>
+    <label>名字</label><input id="sb-name" value="${esc(v.name)}" placeholder="例如：Netflix">
+    <label>金額（A$）</label><input id="sb-amt" type="number" inputmode="decimal" step="any" class="big" value="${v.amount}" placeholder="0">
+    <label>多久扣一次</label><select id="sb-cyc"><option value="m"${v.cycle !== 'y' ? ' selected' : ''}>每月</option><option value="y"${v.cycle === 'y' ? ' selected' : ''}>每年</option></select>
+    <div id="sb-monw"><label>幾月扣款</label><select id="sb-mon">${nums(1, 12, v.mon)}</select></div>
+    <label>幾號扣款</label><select id="sb-day">${nums(1, 31, v.day)}</select>
+    ${bizOn ? `<label>算誰的</label><select id="sb-own"><option value="home">🏠 家裡</option><option value="biz"${(s ? s.biz : statOwn === 'biz') ? ' selected' : ''}>💼 工作室</option></select>` : ''}
+    <label>從哪個帳戶扣（可不填）</label><select id="sb-acct"><option value="">不填</option>${db.accounts.map(a => `<option value="${a.id}"${a.id === v.acct ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
+    <p class="err" id="sb-err"></p>
+    ${isNew ? '' : '<div class="btns"><button class="danger" id="sb-del">刪除這個訂閱</button></div>'}`);
+  const back = () => { closeSheet(); renderMoney(); };
+  const paint = () => $('#sb-monw').hidden = $('#sb-cyc').value !== 'y'; paint(); $('#sb-cyc').onchange = paint;
+  $('#sb-cancel').onclick = back;
+  $('#sb-save').onclick = () => {
+    const name = $('#sb-name').value.trim(), amount = parseFloat($('#sb-amt').value);
+    if (!name) return $('#sb-err').textContent = '請寫訂閱的名字';
+    if (!(amount > 0)) return $('#sb-err').textContent = '請寫金額';
+    const o = { name, amount: Math.round(amount * 100) / 100, cycle: $('#sb-cyc').value, mon: +$('#sb-mon').value, day: +$('#sb-day').value, acct: $('#sb-acct').value, biz: $('#sb-own') ? $('#sb-own').value === 'biz' : !!(s && s.biz) };
+    if (isNew) SUBS().push({ id: uid(), ...o }); else Object.assign(s, o);
+    save(); toast('已儲存'); back();
+  };
+  if (!isNew) $('#sb-del').onclick = e => {
+    if (!e.target.dataset.warned) { e.target.dataset.warned = 1; e.target.textContent = '確定刪除？再按一次'; return; }
+    db.subs = SUBS().filter(z => z !== s); save(); toast('已刪除'); back();
+  };
+}
+
+// ==== v3.27 家裡／工作室：分類的 biz 開關決定這筆算誰的（一筆多分類就每一行各自算） ====
+const catBiz = k => !!((db.cats || []).find(c => c.k === k) || {}).biz;
+function ownSum(list) {                         // 統計頁最上面的支出／收入／結餘，只算家裡或工作室（v3.28 沒打開＝跟以前一樣全部算）
+  bizCheck();
+  const ob = statOwn === 'biz'; let out = 0, inc = 0;
+  for (const x of list) {
+    const t = txType(x);
+    if (t === 'expense') { if (!bizOn) out += myAmt(x); else for (const p of expParts(x)) if (catBiz(p.cat) === ob) out += p.amount; }
+    else if (t === 'income' && (!bizOn || catBiz(x.cat) === ob)) inc += myAmt(x);
+  }
+  return `<div class="card"><div class="mgrid2"><div><span>${!bizOn ? '' : ob ? '💼 工作室' : '🏠 家裡'}支出</span><b class="neg">${money(out)}</b></div><div><span>收入</span><b class="pos">${money(inc)}</b></div></div>
+    <div class="mbal"><span>結餘</span><b class="${inc - out >= 0 ? 'pos' : 'neg'}">${inc - out >= 0 ? '+' : ''}${money(inc - out)}</b></div></div>`;
+}
+
+// ==== v3.28 工作室功能只給 Sarah＋Ben 的帳號（登入 Email 的 SHA-256；不寫明文） ====
+const BIZ_HASH = '87fd7fac185a931ec66d400b50daa8568445421503344b4b60bd637279b346e9';
+let bizOn = false, bizEm = null;
+function bizCheck() {
+  let em = ''; try { em = ((typeof SY !== 'undefined' && SY.st().sess) || {}).email || ''; } catch (e) { }
+  em = em.trim().toLowerCase();
+  if (em === bizEm) return; bizEm = em;
+  if (!em || !(window.crypto && crypto.subtle)) { if (bizOn) { bizOn = false; renderMoney(); } return; }
+  crypto.subtle.digest('SHA-256', new TextEncoder().encode(em)).then(b => {
+    const on = [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('') === BIZ_HASH;
+    if (on) bizMigrate();
+    if (on !== bizOn) { bizOn = on; renderMoney(); }
+  }).catch(() => { });
+}
+function bizMigrate() {                           // 工作室分類：「工作」算工作室，新增「員工薪水」「員工教育費」（固定代號，兩支手機都加也不會重複）
+  if (!db.cats || db.bizv >= 2) return;
+  if (!db.bizv) { const w = db.cats.find(c => c.k === 'work'); if (w) w.biz = true; }
+  [['staffpay', '👥', '員工薪水'], ['stafftrain', '🎓', '員工教育費']].forEach(([k, icon, name]) => {
+    if (!db.cats.some(c => c.k === k || (c.kind === 'expense' && c.name === name))) db.cats.push({ k, icon, name, color: '#E2E8EE', kind: 'expense', subs: [], biz: true }); });
+  if (!db.cats.some(c => c.k === 'biznet'))        // v3.29
+    db.cats.push({ k: 'biznet', icon: '💼', name: '公司網路訂閱', color: '#DFEEDD', kind: 'expense', biz: true,
+      subs: [{ k: 'biznet_phone', name: '手機' }, { k: 'biznet_net', name: '網路' }, { k: 'biznet_stream', name: '串流訂閱' }] });
+  db.bizv = 2; save();
+}
+setTimeout(bizCheck, 300); setInterval(bizCheck, 5000);   // 登入／登出後幾秒內會跟著變
