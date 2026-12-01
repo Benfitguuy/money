@@ -662,6 +662,20 @@ body.th-money .island.night{background:linear-gradient(#27325A 0%,#3E4C80 40%,#8
 .alrow>div{flex:1;min-width:0}
 #sheet .alrow input{width:104px;flex:none;text-align:right;margin:0}
 
+/* v3.22 自動記帳一步一步 */
+.auwz{min-height:260px;padding:6px 0 10px}
+.auwz .aubig{font-size:44px;text-align:center;margin:22px 0 8px}
+.auwz .auc{display:block;text-align:center}
+.auwz b.auc{font-size:18px;margin-bottom:6px}
+.auwrow{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:10px 0 14px;border-bottom:1px solid #EEE}
+.auwrow>div>b{font-size:17px}
+.auwrow .hint{margin:6px 0 0;line-height:1.7}
+.auck{color:#5BAE7E;font-weight:800;font-size:22px;flex:none}
+.auwbtn{flex-direction:column;gap:8px}
+.auwbtn button{width:100%}
+#au-x{white-space:nowrap}
+.auwz .hint{font-size:15px}
+
 /* v3.24 修改這筆：右上角刪除、下面大的儲存 */
 .txt.deltxt{color:var(--both-bd);font-weight:800}
 .btns .savebig,body.th-money .btns .savebig{background:#4E7F55;color:#fff;font-weight:800;font-size:17px;padding:14px}
