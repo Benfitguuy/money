@@ -685,3 +685,11 @@ body.th-money .island.night{background:linear-gradient(#27325A 0%,#3E4C80 40%,#8
 .srow{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;background:var(--card);border:0;border-radius:14px;padding:12px;margin-bottom:6px;font:inherit;color:inherit;text-align:left}
 .srow .sl{display:flex;flex-direction:column;min-width:0}.srow small{font-size:12px;color:var(--muted);font-weight:normal}
 .subtot{display:flex;justify-content:space-between;align-items:center}
+
+/* ---- 聖誕小島 ---- */
+.island.xmas .isl-flowers,.island.xmas .isl-deco{display:none}
+.sf{animation:sfall var(--d,9s) linear infinite;animation-delay:var(--dl,0s)}
+@keyframes sfall{0%{transform:translate(0,0)}25%{transform:translate(var(--sw),58px)}50%{transform:translate(0,116px)}75%{transform:translate(var(--sw),174px)}100%{transform:translate(0,240px)}}
+.xl{animation:xl 1.6s ease-in-out infinite}@keyframes xl{0%,100%{opacity:1}50%{opacity:.25}}
+.xstar{animation:xst 2.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes xst{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.7;transform:scale(1.18)}}
+.xs-bob{animation:xsb 1.6s ease-in-out infinite}@keyframes xsb{50%{transform:translateY(-3px)}}
