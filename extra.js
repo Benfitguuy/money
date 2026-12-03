@@ -792,9 +792,9 @@ const shareSum = x => r2(sumOf(x.share || [], s => +s.amt || 0));
 const myAmt = x => txType(x) === 'expense' ? r2(hv(x) - shareSum(x)) : hv(x);     // v3.1：先換成主要貨幣
 function expParts(x) {                       // 我的支出攤到各分類（有分帳時照比例）
   const mine = myAmt(x);
-  if (!(x.splits && x.splits.length > 1)) return [{ cat: x.cat, sub: x.sub, amount: mine }];
+  if (!(x.splits && x.splits.length > 1)) return [{ cat: x.cat, sub: x.sub, amount: mine, own: x.own }];
   const tot = sumOf(x.splits, s => +s.amt) || 1;
-  return x.splits.map(s => ({ cat: s.cat, sub: s.sub, amount: r2(mine * s.amt / tot) }));
+  return x.splits.map(s => ({ cat: s.cat, sub: s.sub, amount: r2(mine * s.amt / tot), own: s.own || x.own }));
 }
 
 // ---- 專案 ----
@@ -805,11 +805,12 @@ const projInfo = id => PROJS().find(p => p.id === id) || PROJS().find(p => p.id 
 const projOf = x => x.proj && PROJS().some(p => p.id === x.proj) ? x.proj : PROJ_DAILY;
 let statProj = '';
 function statRows(list, kind) {               // 統計用：每一筆攤成 { cat, sub, acct, proj, amount }
-  const out = [], ob = statOwn === 'biz', own = c => !bizOn || catBiz(c) === ob;   // v3.27 只算家裡或工作室的分類（v3.28 沒打開就全部算）
+  const out = [], ob = statOwn === 'biz', own = (c, o) => !bizOn || (o ? o === 'biz' : catBiz(c)) === ob;   // v3.33 每筆自己選（沒選的舊記錄看分類）
+     // v3.27 只算家裡或工作室的分類（v3.28 沒打開就全部算）
   for (const x of list) {
     if (txType(x) !== kind || (statProj && projOf(x) !== statProj)) continue;
-    if (kind !== 'expense' && !own(x.cat)) continue;
-    if (kind === 'expense') { let first = true; for (const p of expParts(x)) if (p.amount > 0 && own(p.cat)) { out.push({ ...p, acct: x.acct || '_none', proj: projOf(x), first }); first = false; } }
+    if (kind !== 'expense' && !own(x.cat, x.own)) continue;
+    if (kind === 'expense') { let first = true; for (const p of expParts(x)) if (p.amount > 0 && own(p.cat, p.own)) { out.push({ ...p, acct: x.acct || '_none', proj: projOf(x), first }); first = false; } }
     else if (hv(x) > 0) out.push({ cat: x.cat, sub: x.sub, acct: x.acct, proj: projOf(x), amount: hv(x), first: true });
   }
   return out;
@@ -905,6 +906,8 @@ function openExpense(x) {
   const hadPhoto = !!(first && first.photo);
   if (grp) f.amount = first.inst.total;
   if (isNew) { f.cat = (catsOf('expense')[0] || {}).k; f.plan = defaultPlan(f.acct); f.cur = acur(f.acct); }
+  if (isNew) { f.own = 'home'; f.cat = catFor('home'); } else if (!f.own) f.own = catBiz(f.cat) ? 'biz' : 'home';
+  f.splits.forEach(s => { if (!s.own) s.own = catBiz(s.cat) ? 'biz' : 'home'; });
   let locked = !isNew && (grp ? grp.some(z => z.rc) : !!x.rc);
   const oldIds = new Set(grp ? grp.map(z => z.id) : x ? [x.id] : []);
   const projApply = id => { const p = projInfo(id); if (p.cur && p.cur !== HOME && acur(f.acct) === HOME) { f.cur = p.cur; f.fxMode = p.fx === 'manual' ? 'manual' : 'auto'; f.rate = p.fx === 'manual' && p.rate ? p.rate : 0; } };
@@ -936,8 +939,9 @@ function openExpense(x) {
       ${isExp && !locked ? `<div class="scanrow"><button type="button" class="pill scanbtn" id="x-scan">📷 ${RCPT_MODE === 'qr' ? '掃發票自動拆' : '拍收據自動拆'}</button>${hadPhoto ? '<button type="button" class="pill scanbtn" id="x-photo">🧾 看照片</button>' : ''}${f.photo ? '<span class="muted">📎 照片會存</span>' : ''}</div>` : ''}
       <div class="list">
         ${foreign ? `<button class="lrow" id="r-fx"><span class="lk">匯率</span><span class="lv">${f.fxMode === 'none' ? `<em>不轉換（只用${curInfo(tc).name}記）</em>` : f.rate ? `${rateTxt(tc, f.rate)}<small>${f.fxMode === 'auto' ? '自動・今天' : '自己打'}${amt ? `・約 ${money(amtH)}` : ''}</small>` : '<em>抓匯率中…（點這裡可以自己打）</em>'}</span><span class="chev">›</span></button>` : ''}
+        ${bizOn && f.type !== 'transfer' && !multi ? `<div class="lrow"><span class="lk">算誰的</span>${ownSeg('x-own', f.own)}</div>` : ''}
         ${f.type === 'transfer' ? '' : multi
-          ? `<button class="lrow" id="r-split"><span class="lk">分類</span><span class="lv">🧩 ${f.splits.length} 個分類<small>${f.splits.map(s => esc(catInfo(s.cat).name + (subName(s.cat, s.sub) ? '・' + subName(s.cat, s.sub) : '')) + ' ' + mf(+s.amt || 0)).join('　')}</small></span><span class="chev">›</span></button>`
+          ? `<button class="lrow" id="r-split"><span class="lk">分類</span><span class="lv">🧩 ${f.splits.length} 個分類<small>${f.splits.map(s => (bizOn ? (s.own === 'biz' ? '💼' : '🏠') : '') + esc(catInfo(s.cat).name + (subName(s.cat, s.sub) ? '・' + subName(s.cat, s.sub) : '')) + ' ' + mf(+s.amt || 0)).join('　')}</small></span><span class="chev">›</span></button>`
           : `<div class="lrow"><span class="lk">分類</span><button type="button" class="lv lvbtn" id="r-cat">${catIcon(f.cat, 'ci sm')} ${esc(c.name)}${sn ? ' › ' + esc(sn) : ''}</button>${isExp ? '<button type="button" class="pickbtn" id="r-split">🧩 拆</button>' : '<span class="chev">›</span>'}</div>`}
         ${f.items.length ? `<button class="lrow" id="r-items"><span class="lk">品項</span><span class="lv">${f.items.length} 項<small>${esc(f.items.slice(0, 3).map(i => i.name).join('、'))}${f.items.length > 3 ? '…' : ''}</small></span><span class="chev">›</span></button>` : ''}
         ${isExp && (f.showProj || (f.proj && f.proj !== PROJ_DAILY)) ? `<button class="lrow" id="r-proj"><span class="lk">專案</span><span class="lv">${pj.icon} ${esc(pj.name)}</span><span class="chev">›</span></button>` : ''}
@@ -974,7 +978,9 @@ function openExpense(x) {
     if ($('#x-scan')) $('#x-scan').onclick = go(() => scanReceipt(f, draw));
     if ($('#x-photo')) $('#x-photo').onclick = go(() => showPhoto(first.id, draw));
     if ($('#r-items')) $('#r-items').onclick = go(() => viewItems(f, draw));
-    if ($('#r-cat')) $('#r-cat').onclick = go(() => pickCategory(f.type, f.cat, f.sub, (k, s) => { f.cat = k; f.sub = s; draw(); }, draw));
+    if ($('#x-own')) $('#x-own').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.o === f.own) return; keep(); f.own = b.dataset.o;
+      if (f.type === 'expense' && catBiz(f.cat) !== (f.own === 'biz')) { f.cat = catFor(f.own); f.sub = ''; } draw(); };
+    if ($('#r-cat')) $('#r-cat').onclick = go(() => pickCatOwn(f.own, f.type, f.cat, f.sub, (k, s) => { f.cat = k; f.sub = s; draw(); }, draw));
     if ($('#r-split')) $('#r-split').onclick = go(() => { if (!(parseFloat(f.amount) > 0)) { $('#x-err').textContent = '先輸入總金額，再拆分類（或按上面 📷 用發票自動拆）'; return; } pickSplits(f, draw); });
     if ($('#r-proj-add')) $('#r-proj-add').onclick = () => { f.showProj = true; draw(); };   // v3.18
     if ($('#r-proj')) $('#r-proj').onclick = go(() => pickProject(f.proj || PROJ_DAILY, id => { f.proj = id; if (isNew || f.cur === HOME) projApply(id); draw(); }, draw));
@@ -1014,7 +1020,8 @@ function openExpense(x) {
         date: f.date, merchant: f.type === 'transfer' ? '' : (f.merchant || '').trim(), note: (f.note || '').trim() };
       if (tac && tac !== ac) data.toAmt = rC(parseFloat(f.toAmt), tac);
       if (foreign) { data.cur = tc; if (ac === HOME) data.famt = famt; if (none) data.nocv = true; else { data.rate = +f.rate; data.fxm = f.fxMode; } }
-      if (multi) data.splits = f.splits.map(s => ({ cat: s.cat, sub: s.sub || '', amt: rC(+s.amt || 0, tc) }));
+      if (multi) data.splits = f.splits.map(s => ({ cat: s.cat, sub: s.sub || '', amt: rC(+s.amt || 0, tc), ...(bizOn ? { own: s.own || f.own } : {}) }));
+      if (bizOn && f.type !== 'transfer') data.own = multi ? (f.splits[0].own || f.own) : f.own;
       if (isExp && f.proj && f.proj !== PROJ_DAILY) data.proj = f.proj;
       const toH = v => foreign && !none ? r2(v * f.rate) : r2(v);          // 分帳一律存主要貨幣（應收應付才加得起來）
       if (isExp && f.mode === 'split') { const sh = f.share.filter(s => (s.who || '').trim() && +s.amt > 0).map(s => ({ who: s.who.trim(), amt: toH(+s.amt) })); if (sh.length) data.share = sh; }
@@ -1051,22 +1058,23 @@ function openExpense(x) {
 function pickSplits(f, back) {
   const mf = n => moneyC(n, f.cur || HOME);
   const total = r2(parseFloat(f.amount) || 0);
-  if (f.splits.length < 2) f.splits = [{ cat: f.cat, sub: f.sub, amt: total }, { cat: (catsOf('expense').find(c => c.k !== f.cat) || {}).k || f.cat, sub: '', amt: 0 }];
+  if (f.splits.length < 2) f.splits = [{ cat: f.cat, sub: f.sub, amt: total, own: f.own }, { cat: catFor(f.own, f.cat) || f.cat, sub: '', amt: 0, own: f.own }];
   const draw = () => {
     const used = r2(sumOf(f.splits, s => +s.amt || 0)), left = r2(total - used);
     openSheet(`<div class="shead"><button class="txt" id="sp-back">‹ 返回</button><b>拆成多個分類</b><button class="txt strong" id="sp-ok">完成</button></div>
       <p class="hint">同一張發票、同一個時間，只是金額分到不同分類。例如大賣場 ${mf(total)}：生鮮食品一部分、日用品一部分。</p>
       <div class="list">${f.splits.map((s, i) => `<div class="lrow sprow"><button type="button" class="lv lvbtn" data-c="${i}">${catIcon(s.cat, 'ci sm')} ${esc(catInfo(s.cat).name)}${subName(s.cat, s.sub) ? ' › ' + esc(subName(s.cat, s.sub)) : ''}</button>
-        <input class="sp-amt" data-i="${i}" type="number" ${amtAttrsC(f.cur || HOME)} min="0" value="${s.amt || ''}" placeholder="0"><button type="button" class="sp-del" data-d="${i}" aria-label="拿掉">✕</button></div>`).join('')}</div>
+        <input class="sp-amt" data-i="${i}" type="number" ${amtAttrsC(f.cur || HOME)} min="0" value="${s.amt || ''}" placeholder="0">${bizOn ? `<button type="button" class="pickbtn sp-own" data-w="${i}">${s.own === 'biz' ? '💼 公司' : '🏠 家裡'}</button>` : ''}<button type="button" class="sp-del" data-d="${i}" aria-label="拿掉">✕</button></div>`).join('')}</div>
       <div class="btns"><button id="sp-add">＋ 再加一個分類</button></div>
       <div class="card"><div class="mbal" style="border:0;margin:0;padding:0"><span>總額</span><b>${mf(total)}</b></div>
         <div class="mbal"><span>${left === 0 ? '剛好分完 ✓' : left > 0 ? '還沒分到的' : '分太多了'}</span><b class="${left === 0 ? 'pos' : 'neg'}" id="sp-left">${mf(Math.abs(left))}</b></div></div>
       <p class="hint">只剩一個分類時按「完成」就會變回一般的一筆。</p><p class="err" id="sp-err"></p>`);
     const keep = () => $('#sheet').querySelectorAll('.sp-amt').forEach(i => { f.splits[+i.dataset.i].amt = parseFloat(i.value) || 0; });
     $('#sheet').querySelectorAll('.sp-amt').forEach(i => i.oninput = () => { keep(); const l = r2(total - sumOf(f.splits, s => +s.amt || 0)); const e = $('#sp-left'); e.textContent = mf(Math.abs(l)); e.className = l === 0 ? 'pos' : 'neg'; e.previousElementSibling.textContent = l === 0 ? '剛好分完 ✓' : l > 0 ? '還沒分到的' : '分太多了'; });
-    $('#sheet').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { keep(); const s = f.splits[+b.dataset.c]; pickCategory('expense', s.cat, s.sub, (k, sb) => { s.cat = k; s.sub = sb; draw(); }, draw); });
+    $('#sheet').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { keep(); const s = f.splits[+b.dataset.c]; pickCatOwn(s.own, 'expense', s.cat, s.sub, (k, sb) => { s.cat = k; s.sub = sb; draw(); }, draw); });
+    $('#sheet').querySelectorAll('[data-w]').forEach(b => b.onclick = () => { keep(); const s = f.splits[+b.dataset.w]; s.own = s.own === 'biz' ? 'home' : 'biz'; if (catBiz(s.cat) !== (s.own === 'biz')) { s.cat = catFor(s.own); s.sub = ''; } draw(); });
     $('#sheet').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { keep(); f.splits.splice(+b.dataset.d, 1); draw(); });
-    $('#sp-add').onclick = () => { keep(); const l = r2(total - sumOf(f.splits, s => +s.amt || 0)); f.splits.push({ cat: (catsOf('expense')[0] || {}).k, sub: '', amt: l > 0 ? l : 0 }); draw(); };
+    $('#sp-add').onclick = () => { keep(); const l = r2(total - sumOf(f.splits, s => +s.amt || 0)); f.splits.push({ cat: catFor(f.own), sub: '', amt: l > 0 ? l : 0, own: f.own }); draw(); };
     $('#sp-back').onclick = () => { keep(); if (f.splits.length < 2) { const s = f.splits[0]; if (s) { f.cat = s.cat; f.sub = s.sub; } f.splits = []; } back(); };
     $('#sp-ok').onclick = () => {
       keep(); f.splits = f.splits.filter(s => +s.amt > 0 || f.splits.length === 1);
@@ -2265,13 +2273,20 @@ function editSub(s) {
 
 // ==== v3.27 家裡／工作室：分類的 biz 開關決定這筆算誰的（一筆多分類就每一行各自算） ====
 const catBiz = k => !!((db.cats || []).find(c => c.k === k) || {}).biz;
+// ==== v3.33 每筆自己選家裡／公司（x.own、splits[i].own = 'home'|'biz'）；選了之後分類只列那一邊的 ====
+const catFor = (own, exceptK) => { const l = catsOf('expense').filter(c => c.k !== exceptK && (!bizOn || !!c.biz === (own === 'biz'))); return (l[0] || catsOf('expense').find(c => c.k !== exceptK) || catsOf('expense')[0] || {}).k; };
+function pickCatOwn(own, kind, cur, sub, done, back) {
+  window.__catOwn = bizOn && kind === 'expense' ? own : '';
+  pickCategory(kind, cur, sub, (k, s) => { window.__catOwn = ''; done(k, s); }, () => { window.__catOwn = ''; back(); });
+}
+const ownSeg = (id, v) => `<div class="seg seg2 ownseg" id="${id}"><button type="button" data-o="home" class="${v !== 'biz' ? 'on' : ''}">🏠 家裡</button><button type="button" data-o="biz" class="${v === 'biz' ? 'on' : ''}">💼 公司</button></div>`;
 function ownSum(list) {                         // 統計頁最上面的支出／收入／結餘，只算家裡或工作室（v3.28 沒打開＝跟以前一樣全部算）
   bizCheck();
   const ob = statOwn === 'biz'; let out = 0, inc = 0;
   for (const x of list) {
     const t = txType(x);
-    if (t === 'expense') { if (!bizOn) out += myAmt(x); else for (const p of expParts(x)) if (catBiz(p.cat) === ob) out += p.amount; }
-    else if (t === 'income' && (!bizOn || catBiz(x.cat) === ob)) inc += myAmt(x);
+    if (t === 'expense') { if (!bizOn) out += myAmt(x); else for (const p of expParts(x)) if ((p.own ? p.own === 'biz' : catBiz(p.cat)) === ob) out += p.amount; }
+    else if (t === 'income' && (!bizOn || (x.own ? x.own === 'biz' : catBiz(x.cat)) === ob)) inc += myAmt(x);
   }
   return `<div class="card"><div class="mgrid2"><div><span>${!bizOn ? '' : ob ? '💼 公司' : '🏠 家裡'}支出</span><b class="neg">${money(out)}</b></div><div><span>收入</span><b class="pos">${money(inc)}</b></div></div>
     <div class="mbal"><span>結餘</span><b class="${inc - out >= 0 ? 'pos' : 'neg'}">${inc - out >= 0 ? '+' : ''}${money(inc - out)}</b></div></div>`;
