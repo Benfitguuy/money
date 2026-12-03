@@ -260,7 +260,7 @@ function pickCategory(kind, cur, curSub, done, back) {
   const draw = () => {
     if (!open) {
       openSheet(`<div class="shead"><button class="txt" id="c-back">‹ 返回</button><b>選擇${kind === 'income' ? '收入' : '支出'}分類</b><span></span></div>
-        <div class="list">${catsOf(kind).map(c => `<button class="lrow cat" data-k="${c.k}">${catIcon(c.k)}<span class="lv big">${esc(c.name)}${c.k === cur && curSub ? `<small>${esc(subName(c.k, curSub))}</small>` : ''}</span>
+        <div class="list">${catsOf(kind).filter(c => !window.__catOwn || !!c.biz === (window.__catOwn === 'biz')).map(c => `<button class="lrow cat" data-k="${c.k}">${catIcon(c.k)}<span class="lv big">${esc(c.name)}${c.k === cur && curSub ? `<small>${esc(subName(c.k, curSub))}</small>` : ''}</span>
           ${c.subs.length ? '<span class="chev">›</span>' : (c.k === cur ? '<span class="check">✓</span>' : '')}</button>`).join('')}</div>
         <div class="btns"><button id="c-new">＋ 新增分類</button></div>`);
       $('#c-back').onclick = back;
@@ -268,7 +268,7 @@ function pickCategory(kind, cur, curSub, done, back) {
         if (c.subs.length) { open = c; draw(); } else done(c.k, ''); };
       $('#c-new').onclick = () => { const name = prompt('新分類的名稱'); if (!name || !name.trim()) return;
         const icon = (prompt('圖示（貼一個表情符號，可以不填）', '🏷️') || '🏷️').trim().slice(0, 2);
-        db.cats.push({ k: 'c_' + uid(), name: name.trim(), icon, color: '#E9E9E6', kind, subs: [] }); save(); draw(); };
+        db.cats.push({ k: 'c_' + uid(), name: name.trim(), icon, color: '#E9E9E6', kind, subs: [], biz: window.__catOwn === 'biz' }); save(); draw(); };
     } else {
       const c = open;
       openSheet(`<div class="shead"><button class="txt" id="c-back">‹ 分類</button><b>${c.icon} ${esc(c.name)}</b><span></span></div>
