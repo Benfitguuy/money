@@ -341,13 +341,13 @@ function renderSet() {
       <button class="lrow" id="set-exp"><span class="ci" style="background:#F6E3D6">🍴</span><span class="lv big">支出分類<small>${n('expense')} 個</small></span><span class="chev">›</span></button></div>
     <div class="sec">小島</div>
     <div class="list"><button class="lrow" id="set-isle"><span class="ci" style="background:#DFEEDD">🏝️</span><span class="lv big">動態小島<small>${isleText()}</small></span><span class="chev">›</span></button></div>
-    <div class="sec">發票／收據</div>
-    <div class="list"><button class="lrow" id="set-ai"><span class="ci">📷</span><span class="lv big">收據 AI（Gemini）<small>${aiKey() ? '已設定金鑰' : RCPT_MODE === 'qr' ? '電子發票用 QR 就好；國外收據才需要' : '還沒設定・拍收據自動拆分類要用'}</small></span><span class="chev">›</span></button></div>
     <div class="sec">其他</div>
     <div class="list"><button class="lrow" id="set-shop"><span class="ci">🏪</span><span class="lv big">商店<small>${SHOPS().length} 家・記錄時可以選</small></span><span class="chev">›</span></button>
-      <button class="lrow" id="set-me"><span class="ci">👥</span><span class="lv big">人物設定<small>${getMe() ? '這支手機是 ' + esc(nm(getMe())) + '・' : ''}${peopleName()}・名字、造型</small></span><span class="chev">›</span></button></div>
-    <div class="sec">匯入／匯出</div>
-    <div class="list"><button class="lrow" id="set-bk"><span class="ci">💾</span><span class="lv big">匯入／匯出<small>備份檔、從其他記帳 App 匯入 CSV・${bkGet(BK.app + '-lastbackup') ? '上次匯出：' + bkDate(bkGet(BK.app + '-lastbackup')) : '還沒匯出過・換手機前一定要做'}</small></span><span class="chev">›</span></button></div>
+      <button class="lrow" id="set-me"><span class="ci">👥</span><span class="lv big">人物設定<small>${getMe() ? '這支手機是 ' + esc(nm(getMe())) + '・' : ''}${peopleName()}・名字、造型</small></span><span class="chev">›</span></button>
+      <button class="lrow" id="set-bkout"><span class="ci">📤</span><span class="lv big">匯出<small>備份檔・${bkGet(BK.app + '-lastbackup') ? '上次匯出：' + bkDate(bkGet(BK.app + '-lastbackup')) : '還沒匯出過・換手機前一定要做'}</small></span><span class="chev">›</span></button>
+      <button class="lrow" id="set-bkin"><span class="ci">📥</span><span class="lv big">匯入<small>備份檔、從其他記帳 App 匯入 CSV</small></span><span class="chev">›</span></button>
+      <button class="lrow" id="set-ai"><span class="ci">📷</span><span class="lv big">收據 AI（Gemini）<small>${aiKey() ? '已設定金鑰' : RCPT_MODE === 'qr' ? '電子發票用 QR 就好；國外收據才需要' : '還沒設定・拍收據自動拆分類要用'}</small></span><span class="chev">›</span></button>
+      <button class="lrow" id="set-guide"><span class="ci" style="background:#FFE3EA">🐷</span><span class="lv big">新手使用說明<small>第一次用看這裡・一步一步教你</small></span><span class="chev">›</span></button></div>
     <p class="tray-hint">卡號只要記末四碼就好，不要輸入完整卡號或密碼。${typeof syOn === 'function' && syOn() ? '資料會自動同步到帳號。' : '資料只存在這支手機。'}</p>`;
   $('#set-acct').onclick = () => editAccount(null, null, { name: '', type: 'bank', last4: '', statementDay: '', payDay: '', payMode: 'free', freeDays: '', plans: [], bal: '', only: ['bank', 'cash'] });   // v3.36b 資產＝銀行、現金
   if ($('#set-sync')) $('#set-sync').onclick = () => openSync(() => { closeSheet(); renderSet(); });   // v3.13
@@ -355,8 +355,10 @@ function renderSet() {
   $('#set-asset').onclick = () => openAssets(() => { closeSheet(); renderSet(); }, 'debt');
   $('#set-oasset').onclick = () => openAssets(() => { closeSheet(); renderSet(); }, 'other');
   $('#set-plan').onclick = () => openPlan(() => { closeSheet(); renderSet(); });
-  $('#set-bk').onclick = () => openBackup(() => { closeSheet(); renderSet(); });
+  $('#set-bkout').onclick = () => openBackup(() => { closeSheet(); renderSet(); }, 'out');   // 2026-12-04 匯出、匯入分成兩行
+  $('#set-bkin').onclick = () => openBackup(() => { closeSheet(); renderSet(); }, 'in');
   $('#set-shop').onclick = () => manageStores();
+  $('#set-guide').onclick = () => { location.href = 'guide.html'; };   // 2026-12-04 Sarah：新手使用說明放在 設定 › 其他
   $('#set-isle').onclick = () => pickIsle(() => { closeSheet(); renderSet(); });
   $('#set-proj').onclick = () => manageProjects(() => { closeSheet(); renderSet(); });
   $('#set-debt').onclick = () => openDebts(() => { closeSheet(); renderSet(); });
@@ -592,7 +594,7 @@ function pickPeople(back) {
     <div class="list">${opts.map(([solo, n, ks], i) => `<button class="lrow" data-pp="${i}"><span class="lv big">${n}</span>${isSolo() === solo ? '<span class="check">✓</span>' : ''}</button>`).join('')}</div>
     <div class="card"><b>想要怎麼稱呼你？</b>${slots().map(k => { const v = (db.names || {})[k]; return `<label>${isSolo() ? '你的名字' : k === 'ben' ? '第一位' : '第二位'}</label><input id="pp-n-${k}" value="${esc(v && v !== '男生' && v !== '女生' ? v : '')}" placeholder="例如：${k === 'ben' ? 'Ben' : 'Sarah'}">`; }).join('')}
       <div class="btns"><button id="pp-save">儲存名字</button></div></div>
-    <p class="hint">之後可以在 設定 › 誰在用 改。改了不會影響記過的帳。</p>`);
+    <p class="hint">之後可以在 設定 › 其他 › 人物設定 改。改了不會影響記過的帳。</p>`);
   $('#pp-back').onclick = back;
   $('#pp-save').onclick = () => { db.names = db.names || {}; slots().forEach(k => { db.names[k] = $('#pp-n-' + k).value.trim(); }); save(); renderMoney(); toast('名字存好了'); };
   $('#sheet').querySelectorAll('[data-pp]').forEach(b => b.onclick = () => {
@@ -702,29 +704,32 @@ function bkCollect() {
   return data;
 }
 let bkBack = null;
-function openBackup(back) {
+let bkMode = '';
+function openBackup(back, mode) {
   if (typeof back === 'function') bkBack = back; else if (back !== undefined) bkBack = null;
+  if (mode !== undefined) bkMode = mode || '';
+  const sO = bkMode !== 'in', sI = bkMode !== 'out';
   const last = bkGet(BK.app + '-lastbackup'), undo = bkGet(BK.app + '-before-import');
   let undoAt = ''; try { undoAt = undo ? JSON.parse(undo).exported : ''; } catch (e) { }
-  openSheet(`<h3>💾 匯入／匯出</h3>
+  openSheet(`<h3>${bkMode === 'out' ? '📤 匯出' : bkMode === 'in' ? '📥 匯入' : '💾 匯入／匯出'}</h3>
     <p class="hint bk-hint">${typeof syOn === 'function' && syOn() ? '已經登入帳號，資料會自動同步；備份檔是多留一份保險，偶爾匯出一次就好。' : '資料只存在這支手機，換手機、刪掉 App 就會不見。建議登入帳號（設定最上面），或每個月匯出一次備份檔，存到「檔案」App（iCloud 雲碟）。' + (BK.hint || '')}</p>
     <div class="btns bkbtns">
-      <button class="primary" id="bk-out">📤 匯出備份檔<small>${last ? '上次匯出：' + bkDate(last) : '還沒匯出過'}</small></button>
-      <button id="bk-in">📥 匯入備份檔<small>會取代這支手機上現在的資料</small></button>
-      ${typeof importAny === 'function' ? '<button id="bk-csv">📄 從其他記帳 App 匯入<small>CSV 檔案（例如 DuoPurse 匯出的），會加進現在的資料</small></button>' : ''}
-      ${undo ? `<button id="bk-undo">↩️ 救回匯入前的資料<small>${undoAt ? bkDate(undoAt) + ' 那時候的資料' : ''}</small></button>` : ''}
+      ${sO ? `<button class="primary" id="bk-out">📤 匯出備份檔<small>${last ? '上次匯出：' + bkDate(last) : '還沒匯出過'}</small></button>` : ''}
+      ${sI ? `<button id="bk-in">📥 匯入備份檔<small>會取代這支手機上現在的資料</small></button>` : ''}
+      ${sI && typeof importAny === 'function' ? '<button id="bk-csv">📄 從其他記帳 App 匯入<small>CSV 檔案（例如 DuoPurse 匯出的），會加進現在的資料</small></button>' : ''}
+      ${sI && undo ? `<button id="bk-undo">↩️ 救回匯入前的資料<small>${undoAt ? bkDate(undoAt) + ' 那時候的資料' : ''}</small></button>` : ''}
       <button id="bk-close">${bkBack ? '‹ 返回' : '關閉'}</button>
     </div>`);
   $('#bk-close').onclick = () => bkBack ? bkBack() : closeSheet();
-  $('#bk-out').onclick = exportBackup;
+  if ($('#bk-out')) $('#bk-out').onclick = exportBackup;
   if ($('#bk-csv')) $('#bk-csv').onclick = () => pickFile(importAny);   // v3.13.1
-  $('#bk-in').onclick = () => {
+  if ($('#bk-in')) $('#bk-in').onclick = () => {
     if (typeof pickFile === 'function') return pickFile(t => (/^\uFEFF?\s*\{/.test(t) || typeof importAny !== 'function') ? askImport(t, false) : importAny(t));   // v3.12.3
     const i = document.createElement('input'); i.type = 'file';      // 不限制副檔名：iPhone 有時會把 .json 變灰選不到
     i.onchange = () => { const f = i.files && i.files[0]; if (f) f.text().then(t => askImport(t, false)); };
     i.click();
   };
-  if (undo) $('#bk-undo').onclick = () => { let j = null; try { j = JSON.parse(undo); } catch (e) { } if (j) askImport(j, true); else toast('救不回來，資料壞掉了'); };
+  if ($('#bk-undo')) $('#bk-undo').onclick = () => { let j = null; try { j = JSON.parse(undo); } catch (e) { } if (j) askImport(j, true); else toast('救不回來，資料壞掉了'); };
 }
 async function exportBackup() {
   const now = new Date(), out = { app: BK.app, name: BK.name, format: 1, exported: now.toISOString(), data: bkCollect() };
@@ -749,7 +754,7 @@ function askImport(src, isUndo) {
   let sum = ''; try { sum = BK.summary(j.data); } catch (e) { }
   openSheet(`<h3>${isUndo ? '↩️ 救回匯入前的資料' : '📥 匯入備份檔'}</h3>
     <p class="bk-info">${j.exported ? `${isUndo ? '資料時間' : '備份時間'}：<b>${bkDate(j.exported)}</b><br>` : ''}${esc(sum)}</p>
-    <p class="hint">這支手機上現在的資料會被<b>取代</b>（不會合併）。現在的資料會先自動留一份，之後可以在「備份」救回來。</p>
+    <p class="hint">這支手機上現在的資料會被<b>取代</b>（不會合併）。現在的資料會先自動留一份，匯錯了可以到「設定 › 其他 › 匯入」按「↩️ 救回匯入前的資料」。</p>
     <div class="btns"><button class="primary" id="bk-ok">確定${isUndo ? '救回' : '匯入'}</button><button id="bk-no">‹ 返回</button></div>`);
   $('#bk-no').onclick = () => openBackup();
   $('#bk-ok').onclick = () => {
@@ -1644,7 +1649,7 @@ function scanReceipt(f, back) {
     st('讀取照片中…');
     loadImg(file).then(im => {
       const photo = toCanvas(im, 1100).toDataURL('image/jpeg', .6);
-      const viaAI = () => { if (!aiKey()) { st(mode === 'qr' ? '找不到電子發票的 QR code。<br>可以再拍一次（QR 要清楚），或到「設定 › 收據 AI」貼 Gemini 金鑰，用 AI 看照片。' : '還沒有 Gemini 金鑰：到「設定 › 收據 AI」貼上就能用。'); return; }
+      const viaAI = () => { if (!aiKey()) { st(mode === 'qr' ? '找不到電子發票的 QR code。<br>可以再拍一次（QR 要清楚），或到「設定 › 其他 › 收據 AI」貼 Gemini 金鑰，用 AI 看照片。' : '還沒有 Gemini 金鑰：到「設定 › 其他 › 收據 AI」貼上就能用。'); return; }
         st('AI 讀取中…（大約幾秒）');
         aiReceipt(toCanvas(im, 1600).toDataURL('image/jpeg', .8).split(',')[1]).then(r => { if (!r.items.length) return st('AI 看不出品項，再拍清楚一點試試。'); reviewItems(f, r, photo, back); })
           .catch(err => st('AI 讀不出來：' + esc(err.message === 'nokey' ? '沒有金鑰' : err.message)));
@@ -1664,7 +1669,7 @@ function scanReceipt(f, back) {
   $('#sc-file').onchange = e => {
     const file = e.target.files && e.target.files[0]; if (!file) return;
     if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) return go(e);
-    if (!aiKey()) return st('讀 PDF 要用 AI：先到「設定 › 發票／收據 › 收據 AI」貼 Gemini 金鑰。');
+    if (!aiKey()) return st('讀 PDF 要用 AI：先到「設定 › 其他 › 收據 AI」貼 Gemini 金鑰。');
     if (file.size > 15e6) return st('這個 PDF 太大了（超過 15MB），截圖再用「從相簿選」比較快。');
     st('讀取 PDF 中…');
     const r = new FileReader();
