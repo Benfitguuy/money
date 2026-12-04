@@ -192,7 +192,7 @@ function renderMoney() {
       if (x.date !== last) { last = x.date; const d = parseYmd(x.date); h += `<div class="mday-h">${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）</div>`; }
       h += xrowHtml(x);
     }
-    $('#money-list').innerHTML = `<div class="card">${sum}</div>` + (h || '<p class="empty">這個月還沒有記帳，按右上角「＋」記第一筆吧</p>');
+    $('#money-list').innerHTML = `<div class="card">${sum}</div>` + (h || '<p class="empty">這個月還沒有記帳，到「帳戶」頁按右上角「＋」記第一筆吧</p>');
   } else if (moneyTab === 'stat') {
     document.querySelectorAll('.st-kind button').forEach(b => b.classList.toggle('on', b.dataset.k === statKind));
     document.querySelectorAll('.st-by button').forEach(b => b.classList.toggle('on', b.dataset.b === statBy));
@@ -242,7 +242,7 @@ function renderMoney() {
     }
     h = h.replace('</div></div>', '</div></div>' + homeExtras());
     if (!db.accounts.length) h += '<p class="empty">還沒有帳戶。到最下面「設定」→「資產」（銀行、現金）、「負債」（信用卡）加進來，輸入現在的餘額就好。</p>';
-    h += '<p class="tray-hint">銀行、現金在「設定 › 資產」，信用卡在「設定 › 負債」；舊的記帳資料可以在「設定 › 匯入／匯出」匯進來。</p>';
+    h += '<p class="tray-hint">銀行、現金在「設定 › 資產」，信用卡在「設定 › 負債」；舊的記帳資料可以在「設定 › 其他 › 匯入」匯進來。</p>';
     $('#money-acct').innerHTML = dashCards() + renderIsland(net) + dashBS() + h;
     startPets();
   }
