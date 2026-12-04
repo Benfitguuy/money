@@ -241,8 +241,8 @@ function renderMoney() {
           <b class="${b < 0 ? 'neg' : ''}">${moneyC(b, a.cur)}${a.cur && a.cur !== HOME ? `<small class="tot">≈ ${money(acctHome(a))}</small>` : ''}</b><span class="chev">›</span></button>`; }).join('');
     }
     h = h.replace('</div></div>', '</div></div>' + homeExtras());
-    if (!db.accounts.length) h += '<p class="empty">還沒有帳戶。到最下面「設定」→「新增資產」，把信用卡、銀行、現金加進來，輸入現在的餘額就好。</p>';
-    h += '<p class="tray-hint">信用卡、銀行、現金在「設定 › 新增資產」；舊的記帳資料可以在「設定 › 匯入／匯出」匯進來。</p>';
+    if (!db.accounts.length) h += '<p class="empty">還沒有帳戶。到最下面「設定」→「資產」（銀行、現金）、「負債」（信用卡）加進來，輸入現在的餘額就好。</p>';
+    h += '<p class="tray-hint">銀行、現金在「設定 › 資產」，信用卡在「設定 › 負債」；舊的記帳資料可以在「設定 › 匯入／匯出」匯進來。</p>';
     $('#money-acct').innerHTML = dashCards() + renderIsland(net) + dashBS() + h;
     startPets();
   }
@@ -322,7 +322,7 @@ function editAccount(a, back, draft) {
   openSheet(`
     <div class="shead"><button class="txt" id="a-cancel">${back ? '‹ 返回' : '取消'}</button><b>${isNew ? '新增帳戶' : '修改帳戶'}</b><button class="txt strong" id="a-save">儲存</button></div>
     <label>種類</label>
-    <div class="seg seg3" id="a-type">${ACCT_TYPES.map(([k, i, n]) => `<button type="button" data-k="${k}" class="${k === v.type ? 'on' : ''}">${i} ${n}</button>`).join('')}</div>
+    <div class="seg seg3" id="a-type">${ACCT_TYPES.filter(([k]) => !v.only || v.only.includes(k)).map(([k, i, n]) => `<button type="button" data-k="${k}" class="${k === v.type ? 'on' : ''}">${i} ${n}</button>`).join('')}</div>
     <div id="a-namebox"><label>帳戶名稱</label>
       <input id="a-name" value="${v.type === 'cash' ? '' : esc(v.name)}" placeholder="例如：Comm、ANZ、ING、Amex、NAB">
       <p class="hint" id="a-namehint"></p>
@@ -370,7 +370,7 @@ function editAccount(a, back, draft) {
   $('#a-last4').oninput = () => { $('#a-last4').value = $('#a-last4').value.replace(/\D/g, '').slice(0, 4); };
   $('#a-cancel').onclick = back || closeSheet;
   // 去新增／修改回饋方案：先收好表單，方案頁按儲存或取消都回到這裡
-  const keep = () => ({ cur: $('#a-cur').value, name: curName(), type, last4: $('#a-last4').value, statementDay: $('#a-sd').value, payDay: $('#a-pd').value, payMode: pm, freeDays: $('#a-fd').value, payFrom: $('#a-pf').value, bal: $('#a-bal').value, plans });
+  const keep = () => ({ cur: $('#a-cur').value, name: curName(), type, last4: $('#a-last4').value, statementDay: $('#a-sd').value, payDay: $('#a-pd').value, payMode: pm, freeDays: $('#a-fd').value, payFrom: $('#a-pf').value, bal: $('#a-bal').value, plans, only: v.only });
   $('#a-addplan').onclick = () => { const d = keep(); editPlan(d, null, () => editAccount(a, back, d)); };
   $('#sheet').querySelectorAll('[data-pn]').forEach(b => b.onclick = () => { const d = keep(); editPlan(d, plans[+b.dataset.pn], () => editAccount(a, back, d)); });
   $('#a-save').onclick = () => {
