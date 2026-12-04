@@ -869,8 +869,9 @@ function xrowHtml(x) {
     : [multi ? x.splits.map(s => catInfo(s.cat).name + (subName(s.cat, s.sub) ? '・' + subName(s.cat, s.sub) : '') + ' ' + moneyC(s.amt, x.cur || HOME)).join('・') : sn ? c.name + '・' + sn : '',
       x.owedTo ? x.owedTo + ' 先付' : acctName(x.acct), x.note && x.merchant ? x.merchant : ''].filter(Boolean).map(esc).join('・');
   const plain = (t === 'expense' || t === 'income') && !multi;   // v3.25
-  const sub2 = plain ? [x.merchant, x.owedTo ? x.owedTo + ' 先付' : acctName(x.acct), x.note].filter(Boolean).map(esc).join('　') : sub;
-  const ttl = plain ? c.name + (sn ? '・' + sn : '') : (x.note || x.merchant || sn || c.name);
+  let sub2 = plain ? [x.merchant, x.owedTo ? x.owedTo + ' 先付' : acctName(x.acct), x.note].filter(Boolean).map(esc).join('　') : sub;
+  let ttl = plain ? c.name + (sn ? '・' + sn : '') : (x.note || x.merchant || sn || c.name);
+  if (plain && (x.merchant || x.auto)) { ttl = x.merchant || '（沒有店名）'; sub2 = [c.name + (sn ? '・' + sn : ''), x.owedTo ? x.owedTo + ' 先付' : (acctName(x.acct) || x.card || ''), x.note && !x.auto ? x.note : ''].filter(Boolean).map(esc).join('　'); }   // 2026-12-04 Sarah 選 B：全部的帳＝大字店名、小字 大分類　卡（沒店名的一般帳照舊大字分類）
   const tags = [];
   if (x.inst) tags.push(`分期 ${x.inst.k}/${x.inst.n}`);
   if (x.share && x.share.length) tags.push(myAmt(x) > 0 ? '分帳' : '代墊');
