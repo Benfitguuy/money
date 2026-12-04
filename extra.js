@@ -933,7 +933,10 @@ function openExpense(x) {
     const amt = parseFloat(f.amount) || 0, amtH = foreign ? (f.fxMode === 'none' ? 0 : amt * (f.rate || 0)) : amt;
     const est = p && amtH > 0 ? (() => { const v = planValue(p, amtH); return p.kind === 'cash' ? `約 ${money(v)}` : `約 ${num1(v)} 哩`; })() : '';
     const multi = isExp && f.splits.length > 1;
+    const dateInRow = false;   // v3.35.2e 日期改到「日期｜專案」那行
+    const dl = f.inst.n > 1 ? '第一期' : '日期';
     const canInst = isExp && !other && f.mode !== 'split' && a && a.type === 'credit' && tc === HOME;
+    const duo = isExp && !(f.inst.n > 1) && canInst;   // v3.35.2c 分帳、分期都有 → 同一行
     if (!canInst && f.inst.n > 1 && tc !== HOME) f.inst = { n: 0, fee: 0 };
     const pj = projInfo(f.proj || PROJ_DAILY);
     const fee = +f.inst.fee || 0;
@@ -950,19 +953,26 @@ function openExpense(x) {
         ${bizOn && f.type !== 'transfer' && !multi ? `<div class="lrow"><span class="lk">算誰的</span>${ownSeg('x-own', f.own)}</div>` : ''}
         ${f.type === 'transfer' ? '' : multi
           ? `<button class="lrow" id="r-split"><span class="lk">分類</span><span class="lv">🧩 ${f.splits.length} 個分類<small>${f.splits.map(s => (bizOn ? (s.own === 'biz' ? '💼' : '🏠') : '') + esc(catInfo(s.cat).name + (subName(s.cat, s.sub) ? '・' + subName(s.cat, s.sub) : '')) + ' ' + mf(+s.amt || 0)).join('　')}</small></span><span class="chev">›</span></button>`
-          : `<div class="lrow"><span class="lk">分類</span><button type="button" class="lv lvbtn" id="r-cat">${catIcon(f.cat, 'ci sm')} ${esc(c.name)}${sn ? ' › ' + esc(sn) : ''}</button>${isExp ? '<button type="button" class="pickbtn" id="r-split">🧩 拆</button>' : '<span class="chev">›</span>'}</div>`}
+          : `<div class="lrow catrow"><span class="lk">分類</span><button type="button" class="lv lvbtn" id="r-cat">${catIcon(f.cat, 'ci sm')}<span class="cnm">${dateInRow && sn ? `${esc(c.name)}<small>${esc(sn)}</small>` : esc(c.name) + (sn ? ' › ' + esc(sn) : '')}</span></button>${isExp ? '<button type="button" class="pickbtn" id="r-split">🧩 拆</button>' : ''}</div>`}
         ${f.items.length ? `<button class="lrow" id="r-items"><span class="lk">品項</span><span class="lv">${f.items.length} 項<small>${esc(f.items.slice(0, 3).map(i => i.name).join('、'))}${f.items.length > 3 ? '…' : ''}</small></span><span class="chev">›</span></button>` : ''}
-        ${isExp && (f.showProj || (f.proj && f.proj !== PROJ_DAILY)) ? `<button class="lrow" id="r-proj"><span class="lk">專案</span><span class="lv">${pj.icon} ${esc(pj.name)}</span><span class="chev">›</span></button>` : ''}
+        ${isExp ? '<div class="duo pjac">' : ''}
+        ${isExp ? `<label class="lrow dcell"><span class="lk">${dl}</span><input id="x-date" type="date" value="${f.date}"></label>` : ''}
+        ${isExp ? `<button class="lrow" id="r-proj"><span class="lk">專案</span><span class="lv">${f.proj && f.proj !== PROJ_DAILY ? `${pj.icon} ${esc(pj.name)}` : '<em>平常不用選</em>'}</span><span class="chev">›</span></button>` : ''}
+        ${isExp ? '</div>' : ''}
+        ${!isExp && f.type !== 'transfer' ? `<label class="lrow"><span class="lk">${dl}</span><input id="x-date" type="date" value="${f.date}"></label>` : ''}
+        ${f.type !== 'transfer' ? '<div class="duo acme">' : ''}
         ${other ? `<div class="lrow"><span class="lk">帳戶</span><span class="lv muted">${esc(f.owedTo)} 先付，不扣我的帳戶</span></div>`
           : `<button class="lrow" id="r-acct"><span class="lk">${f.type === 'income' ? '存進' : f.type === 'transfer' ? '轉出' : '帳戶'}</span><span class="lv">${a ? ACCT_T[a.type].icon + ' ' + esc(a.name) + (ac !== HOME ? `<small>${curInfo(ac).name}帳戶</small>` : '') : '<em>選擇帳戶</em>'}</span><span class="chev">›</span></button>`}
+        ${f.type === 'transfer' ? '' : `<div class="lrow mcell"><span class="lk">商家</span><span class="mrow"><input id="x-merchant" list="x-shops" value="${esc(f.merchant || '')}" placeholder="選或自己打"><datalist id="x-shops">${SHOPS().map(s => `<option value="${esc(s.name)}">`).join('')}</datalist><button type="button" class="pickbtn" id="r-shop" aria-label="選商店">🏪 ›</button></span></div>`}
+        ${f.type !== 'transfer' ? '</div>' : ''}
         ${f.type === 'transfer' ? `<button class="lrow" id="r-to"><span class="lk">轉進</span><span class="lv">${acctOf(f.toAcct) ? ACCT_T[acctOf(f.toAcct).type].icon + ' ' + esc(acctName(f.toAcct)) : '<em>選擇帳戶</em>'}</span><span class="chev">›</span></button>` : ''}
         ${tac && tac !== ac ? `<label class="lrow"><span class="lk">轉進金額</span><input id="x-toamt" type="number" ${amtAttrsC(tac)} min="0" value="${f.toAmt}" placeholder="${curInfo(tac).name}（換到多少）"></label>` : ''}
-        ${isExp && !(f.showProj || (f.proj && f.proj !== PROJ_DAILY)) ? `<button type="button" class="projadd" id="r-proj-add">＋ 專案<small>例如旅遊、裝潢，平常不用選</small></button>` : ''}
-        ${isExp && !(f.inst.n > 1) ? `<button class="lrow" id="r-share"><span class="lk">分帳</span><span class="lv">${f.mode === 'split' ? `別人要還 ${mf(shareSum(f))}<small>我自己的支出 ${mf(r2(amt - shareSum(f)))}</small>` : f.mode === 'other' ? `${esc(f.owedTo)} 先幫我付<small>我要還 ${mf(amt)}</small>` : '<em>只有我（沒有分帳、代墊）</em>'}</span><span class="chev">›</span></button>` : ''}
-        ${canInst ? `<button class="lrow" id="r-inst"><span class="lk">分期</span><span class="lv">${f.inst.n > 1 ? `${f.inst.n} 期<small>每期約 ${money(r2((amt + fee) / f.inst.n))}${fee ? `・含手續費 ${money(fee)}` : ''}</small>` : '<em>不分期</em>'}</span><span class="chev">›</span></button>` : ''}
         ${isExp && plans.length ? `<button class="lrow" id="r-plan"><span class="lk">回饋方案</span><span class="lv">${p ? esc(planLabel(p)) : '<em>不套用</em>'}${est ? `<small class="pos">${est}</small>` : ''}</span><span class="chev">›</span></button>` : ''}
-        <label class="lrow"><span class="lk">${f.inst.n > 1 ? '第一期' : '日期'}</span><input id="x-date" type="date" value="${f.date}"></label>
-        ${f.type === 'transfer' ? '' : `<div class="lrow"><span class="lk">商家</span><input id="x-merchant" list="x-shops" value="${esc(f.merchant || '')}" placeholder="選或自己打"><datalist id="x-shops">${SHOPS().map(s => `<option value="${esc(s.name)}">`).join('')}</datalist><button type="button" class="pickbtn" id="r-shop" aria-label="選商店">🏪 ›</button></div>`}
+        ${f.type === 'transfer' ? `<label class="lrow"><span class="lk">${dl}</span><input id="x-date" type="date" value="${f.date}"></label>` : ''}
+        ${duo ? '<div class="duo">' : ''}
+        ${isExp && !(f.inst.n > 1) ? `<button class="lrow" id="r-share"><span class="lk">分帳</span><span class="lv">${f.mode === 'split' ? `別人要還 ${mf(shareSum(f))}<small>我自己的支出 ${mf(r2(amt - shareSum(f)))}</small>` : f.mode === 'other' ? `${esc(f.owedTo)} 先幫我付<small>我要還 ${mf(amt)}</small>` : (duo ? '<em>只有我</em>' : '<em>只有我（沒有分帳、代墊）</em>')}</span><span class="chev">›</span></button>` : ''}
+        ${canInst ? `<button class="lrow" id="r-inst"><span class="lk">分期</span><span class="lv">${f.inst.n > 1 ? `${f.inst.n} 期<small>每期約 ${money(r2((amt + fee) / f.inst.n))}${fee ? `・含手續費 ${money(fee)}` : ''}</small>` : '<em>不分期</em>'}</span><span class="chev">›</span></button>` : ''}
+        ${duo ? '</div>' : ''}
         <label class="lrow"><span class="lk">備註</span><input id="x-note" value="${esc(f.note || '')}" placeholder="可以不填"></label>
       </div>
       <p class="hint pos" id="x-pts">${expensePointsHint(f)}</p>
