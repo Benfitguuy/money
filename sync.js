@@ -319,13 +319,15 @@ async function syInbox() {
     const merchant = raw ? (raw.split(/\n/).map(t => t.trim()).find(t => t && !/\$|＄|\d[.,]\d{2}/.test(t) && !/^(amex|american express|visa|mastercard|apple pay|錢包|wallet)$/i.test(t)) || '').slice(0, 80) : String(r.merchant || '').trim();   // v3.16 第一行（通知標題）通常就是店名
     let merchant2 = merchant; if (raw && (!merchant || AUTO_TITLE.test(merchant))) merchant2 = autoShop(raw) || merchant;   // v3.30
     if (raw) { const L3 = autoLines(raw); if (L3.card) { r.card = L3.card; merchant2 = L3.shop; } }   // 2026-12-04 第1行卡、第2行店名
+    const full = !raw && /\n/.test(String(r.amount || '')) ? String(r.amount) : '';   // 2026-12-04 捷徑店名用副標題時
+    if (full) { const L3 = autoLines(full); if (L3.card) r.card = L3.card; if (!merchant2) merchant2 = L3.shop || autoShop(full); }
     if (raw) { const cm = raw.match(/(?:with|using|使用|用)\s+([^\n.。]+)/i); r.card = r.card === raw ? (cm ? cm[1].trim() : '') : r.card; }   // v3.16 通知內文「… with Amex」
     // 已經有人手動記過同一筆（同金額、前後一天、店名對得上）→ 不再加
     if (db.expenses.some(z => z.type === 'expense' && !z.auto && Math.abs((+z.amount || 0) - amount) < 0.005 && dayGap(z.date, date) <= 1 && sameShop(z.merchant, merchant))) continue;
-    const isIn = !!raw && AUTO_IN.test(raw);   // v3.30
+    const isIn = !!(raw || full) && AUTO_IN.test(raw || full);   // v3.30＋2026-12-04
     const g = isIn ? { cat: 'other_in', sub: '' } : autoCat(merchant);
     const tw = isTW ? autoTwAcct(r.card) : null;
-    db.expenses.push({ id, type: isIn ? 'income' : 'expense', amount, cat: g.cat, sub: g.sub, acct: tw ? tw.id : (autoAcct(r.card) || autoAcctText(raw)), ...(tw ? { cur: 'TWD', fxm: 'auto', ...(fxRateOf('TWD') ? { rate: fxRateOf('TWD') } : {}) } : {}), toAcct: '', plan: '', date, merchant: merchant2, note: raw ? raw.slice(0, 200) : '', card: String(r.card || '').trim(), t: Date.parse(r.at) || Date.now(), by: r.by || 'shortcut', auto: true });
+    db.expenses.push({ id, type: isIn ? 'income' : 'expense', amount, cat: g.cat, sub: g.sub, acct: tw ? tw.id : (autoAcct(r.card) || autoAcctText(raw || full)), ...(tw ? { cur: 'TWD', fxm: 'auto', ...(fxRateOf('TWD') ? { rate: fxRateOf('TWD') } : {}) } : {}), toAcct: '', plan: '', date, merchant: merchant2, note: (raw || full) ? (raw || full).slice(0, 200) : '', card: String(r.card || '').trim(), t: Date.parse(r.at) || Date.now(), by: r.by || 'shortcut', auto: true });
     n++;
   }
   try { await sbRestT('wallet_inbox', 'DELETE', '?id=in.(' + rows.map(r => r.id).join(',') + ')', null, 'return=minimal'); } catch (e) { }
