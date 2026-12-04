@@ -713,3 +713,34 @@ body.th-money .island.night{background:linear-gradient(#27325A 0%,#3E4C80 40%,#8
 .mnav button svg{fill:var(--c);opacity:.6;transition:transform .2s,opacity .2s}
 .mnav button.on{color:var(--t);font-weight:700}
 .mnav button.on svg{fill:var(--c);opacity:1;transform:translateY(-1px) scale(1.1)}
+
+/* 2026-12-04 Sarah：日期跟分類同一行 */
+#sheet .lrow input.dinline{flex:none;width:112px;margin-left:6px;padding:5px 6px;border-radius:10px;background:#ECEBE6;font-size:13px;text-align:center}
+#sheet .lrow .lvbtn{display:flex;flex-wrap:nowrap;align-items:center;gap:5px;white-space:nowrap;min-width:0;overflow:hidden}
+#sheet .lrow .lvbtn .ci{flex:none}
+#sheet .lrow .lvbtn .cnm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#sheet .lrow.catrow{gap:6px}
+#sheet .lrow.catrow .lk{min-width:0;flex:none}
+#sheet .lrow.catrow .pickbtn{margin-left:0;padding:5px 7px}
+#sheet .lrow.catrow .cnm{display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;text-align:right}
+#sheet .lrow.catrow .cnm small{font-size:12px;color:var(--muted);font-weight:500;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* 2026-12-04 Sarah：分帳、分期同一行 */
+#sheet .list .duo{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line2)}
+#sheet .list .duo .lrow{border-bottom:0;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 14px;min-width:0}
+#sheet .list .duo .lrow+.lrow{border-left:1px solid var(--line2)}
+#sheet .list .duo .lk{min-width:0;font-size:13px}
+#sheet .list .duo .lv{text-align:left;font-size:15px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sheet .list .duo .lv small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sheet .list .duo .chev{display:none}
+#sheet .list .duo.pjac .lv em{font-size:14px}
+/* v3.35.2e 日期｜專案、帳戶｜商家 */
+#sheet .list .duo .dcell input{text-align:left;width:100%;font-size:15px;padding:0}
+#sheet .list .duo .mcell .mrow{display:flex;align-items:center;width:100%;gap:4px}
+#sheet .list .duo .mcell .mrow input{text-align:left;font-size:15px;min-width:0;flex:1}
+#sheet .list .duo .mcell .pickbtn{margin-left:0;padding:3px 6px;font-size:12px}
+#sheet .list .duo label.lrow{display:flex}
+#sheet .lrow.catrow .lvbtn{justify-content:center}
+#sheet .lrow.catrow .pickbtn{margin-left:auto}
+/* v3.35.5 2026-12-04 22:30 Sarah 選 B「分類的那個框框小一點，或者是靠左邊一點」：外食一個框框（跟字一樣寬、靠左）、拆一個框框（最右邊） */
+#sheet .lrow.catrow .lvbtn{flex:0 1 auto;justify-content:flex-start;background:#F1EEE8;border-radius:12px;padding:6px 12px;margin-left:2px}
+#sheet .lrow.catrow .pickbtn{margin-left:auto;padding:7px 12px;border-radius:12px}
