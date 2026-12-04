@@ -259,11 +259,19 @@ function autoAcctText(raw) {
   const hit = db.accounts.filter(a => { const n = (a.name || '').toLowerCase().trim(); return (n.length > 2 && t.includes(n)) || (a.last4 && t.includes(String(a.last4))); });
   return hit.length === 1 ? hit[0].id : '';
 }
+// 2026-12-04：Apple 錢包通知＝第1行卡片、第2行店名、第3行金額（Sarah 截圖）
+function autoLines(raw) {
+  const L = String(raw || '').split(/\n/).map(t => t.trim()).filter(Boolean);
+  const isAmt = t => /\$|＄|\d[.,]\d{2}/.test(t);
+  if (L.length < 2 || isAmt(L[0]) || !isAmt(L[L.length - 1])) return {};
+  return { card: L[0].slice(0, 60), shop: L.length >= 3 ? L.slice(1, -1).join(' ').slice(0, 80) : '' };
+}
 function autoFix() {
   let ch = false;
   db.expenses.forEach(x => {
     if (!x.auto || !x.note) return;
     if (x.type === 'expense' && x.cat === 'other' && AUTO_IN.test(x.note)) { x.type = 'income'; x.cat = 'other_in'; ch = true; }
+    { const L3 = autoLines(x.note); if (L3.card) { if (!x.card) { x.card = L3.card; ch = true; } if (x.merchant === L3.card) { x.merchant = L3.shop; ch = true; } if (!x.merchant && L3.shop) { x.merchant = L3.shop; ch = true; } } }
     if (!x.merchant || AUTO_TITLE.test(x.merchant)) { const m = autoShop(x.note); if (m && m !== x.merchant) { x.merchant = m; ch = true; } }
     if (!x.acct) { const a = autoAcctText(x.note); if (a) { x.acct = a; ch = true; } }
   });
@@ -310,6 +318,7 @@ async function syInbox() {
     const raw = r.merchant && r.merchant === r.amount ? String(r.merchant) : '';
     const merchant = raw ? (raw.split(/\n/).map(t => t.trim()).find(t => t && !/\$|＄|\d[.,]\d{2}/.test(t) && !/^(amex|american express|visa|mastercard|apple pay|錢包|wallet)$/i.test(t)) || '').slice(0, 80) : String(r.merchant || '').trim();   // v3.16 第一行（通知標題）通常就是店名
     let merchant2 = merchant; if (raw && (!merchant || AUTO_TITLE.test(merchant))) merchant2 = autoShop(raw) || merchant;   // v3.30
+    if (raw) { const L3 = autoLines(raw); if (L3.card) { r.card = L3.card; merchant2 = L3.shop; } }   // 2026-12-04 第1行卡、第2行店名
     if (raw) { const cm = raw.match(/(?:with|using|使用|用)\s+([^\n.。]+)/i); r.card = r.card === raw ? (cm ? cm[1].trim() : '') : r.card; }   // v3.16 通知內文「… with Amex」
     // 已經有人手動記過同一筆（同金額、前後一天、店名對得上）→ 不再加
     if (db.expenses.some(z => z.type === 'expense' && !z.auto && Math.abs((+z.amount || 0) - amount) < 0.005 && dayGap(z.date, date) <= 1 && sameShop(z.merchant, merchant))) continue;
@@ -352,7 +361,7 @@ function openPending() {
   openSheet(`<div class="shead"><button class="txt" id="ap-close">完成</button><b>⚡ 待確認</b><span></span></div>
     <p class="hint">Apple Pay 付款時自動記的。點一筆打開，改好分類、帳戶後按「儲存」就算確認了。重複的直接刪掉。</p>
     <div class="list">${L.map(x => { const c = catInfo(x.cat), sn = typeof subName === 'function' ? subName(x.cat, x.sub) : ''; const inc = x.type === 'income';
-      return `<button class="lrow" data-ap="${x.id}"><span class="ci">${c.icon || '⚡'}</span><span class="lv big">${esc(c.name + (sn ? '・' + sn : ''))}<small>${esc(x.merchant || '（沒有店名）')}　${x.acct ? esc((acctOf(x.acct) || {}).name || '') : '<b>還沒選帳戶</b>'}</small></span><b${inc ? ' class="pos"' : ''}>${inc ? '+' : ''}${money(x.amount)}</b></button>`; }).join('')}</div>
+      return `<button class="lrow" data-ap="${x.id}"><span class="ci">${c.icon || '⚡'}</span><span class="lv big">${esc(x.merchant || '（沒有店名）')}<small>${esc(c.name + (sn ? '・' + sn : ''))}　${x.acct ? esc((acctOf(x.acct) || {}).name || '') : x.card ? esc(x.card) + '（還沒選帳戶）' : '<b>還沒選帳戶</b>'}</small></span><b${inc ? ' class="pos"' : ''}>${inc ? '+' : ''}${money(x.amount)}</b></button>`; }).join('')}</div>
     ${L.length > 1 ? '<div class="btns"><button id="ap-all">全部照現在的分類確認</button></div>' : ''}`);
   $('#ap-close').onclick = () => { closeSheet(); renderMoney(); };
   document.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => { const x = db.expenses.find(z => z.id === b.dataset.ap); if (x) openTx(x); });
