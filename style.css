@@ -702,3 +702,14 @@ body.th-money .island.night{background:linear-gradient(#27325A 0%,#3E4C80 40%,#8
 /* v3.34c 兩格並排 */
 .aerow{display:grid;grid-template-columns:1fr 1fr;gap:10px}.aerow>div{min-width:0}
 #sheet input.aedate{width:calc(50% - 5px)}
+
+/* 2026-12-04 Sarah：底部分頁圖示換成彩色（圖形不變，只加顏色；18:03 Sarah 改：帳戶＝原本的綠、統計紅、設定灰）。--c＝圖示顏色、--t＝選到時的文字顏色 */
+.mnav button[data-tab="acct"]{--c:#6E9478;--t:#5E8B6B}
+.mnav button[data-tab="list"]{--c:#6FA3DF;--t:#3F78BC}
+.mnav button[data-tab="stat"]{--c:#E46B6B;--t:#C24848}
+.mnav button[data-tab="ins"]{--c:#5DBB8E;--t:#3A9468}
+.mnav button[data-tab="pts"]{--c:#EE7F9C;--t:#CC5274}
+.mnav button[data-tab="set"]{--c:#9AA0A6;--t:#6B7177}
+.mnav button svg{fill:var(--c);opacity:.6;transition:transform .2s,opacity .2s}
+.mnav button.on{color:var(--t);font-weight:700}
+.mnav button.on svg{fill:var(--c);opacity:1;transform:translateY(-1px) scale(1.1)}
