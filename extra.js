@@ -1731,13 +1731,17 @@ function statFxCard() {
 // ====================================================================
 // v3.2（2026-11-29，Ben）預算與儲蓄計劃、帳戶頁儀表（可支配餘額、資產負債概覽）、資產（房子、車子）＋貸款自動扣款
 //  db.plan = { dailyOn, dailyLimit, goal: { amt, acct }, emg: { mode: pct|amt, pct, amt, acct } }
-//  db.assets = [{ id, kind: house|car|other|none, name, value, loans: [{ id, kind, amount, rate, pay, terms, acct, day, start, posted }] }]
+//  v3.34：kind 多 stock|fund；股票另外有 mkt（tw|au|us）、sym（代號）、qty（股數）、price（成交價）、cost（成本金額）、tdate（交易日期）
+//  v3.34：股票／基金 nw===false＝不算進淨資產（總資產也不算）
+//  db.assets = [{ id, kind: house|car|stock|fund|other|none, name, value, mkt, sym, qty, loans: [{ id, kind, amount, rate, pay, terms, acct, day, start, posted }] }]
 //  v3.3：terms＝共幾期（有填就只排這麼多期，最後一期把剩下的還清）
 //  貸款：每個月扣款日自動記一筆支出（x.loan、x.lk＝第幾期）；l.posted＝已經記到第幾期（刪掉的那筆不會再補）
 // ====================================================================
 const PLAN = () => { const P = db.plan || (db.plan = {}); P.goal = P.goal || { amt: '', acct: '' }; P.emg = P.emg || { mode: 'pct', pct: 0, amt: '', acct: '' }; return P; };
 const ASSETS = () => db.assets || (db.assets = []);
-const ASSET_K = { house: ['🏠', '房子'], car: ['🚗', '車子'], other: ['💎', '其他資產'], none: ['📄', '只有貸款'] };
+const ASSET_K = { house: ['🏠', '房子'], car: ['🚗', '車子'], stock: ['📈', '股票'], fund: ['📊', '基金'], other: ['💎', '其他資產'], none: ['📄', '只有貸款'] };
+const STK_M = { tw: '台股', au: '澳股', us: '美股' };
+const noLoan = k => k === 'stock' || k === 'fund';
 const LOAN_K = { mortgage: ['房貸', '家用', '房貸'], car: ['車貸', '交通', '車貸'], credit: ['信貸', '其他', ''], personal: ['個人貸款', '其他', ''] };
 const allLoans = () => ASSETS().flatMap(a => (a.loans || []).map(l => ({ a, l })));
 function loanCat(l) {
@@ -1776,7 +1780,7 @@ function postLoans() {                        // 到扣款日的自動記一筆
 function balanceSheet() {
   let as = 0, li = 0;
   db.accounts.forEach(a => { const v = acctHome(a); if (v >= 0) as += v; else li -= v; });
-  ASSETS().forEach(a => { as += +a.value || 0; (a.loans || []).forEach(l => { li += loanInfo(l).left; }); });
+  ASSETS().forEach(a => { if (a.nw !== false) as += +a.value || 0; (a.loans || []).forEach(l => { li += loanInfo(l).left; }); });
   return { as: r2(as), li: r2(li), net: r2(as - li) };
 }
 function dispo(month) {
@@ -1845,10 +1849,11 @@ function openAssets(back) {
   const b = balanceSheet(), done = back || (() => { closeSheet(); renderMoney(); });
   openSheet(`<div class="shead"><button class="txt" id="as-close">${back ? '‹ 返回' : '完成'}</button><b>資產與負債</b><button class="txt strong" id="as-add">＋ 新增資產</button></div>
     <div class="card"><div class="mbal" style="border:0;margin:0;padding:0"><span>淨資產</span><b class="${b.net < 0 ? 'neg' : 'pos'}">${money(b.net)}</b></div>
-      <div class="mbal"><span>總資產（帳戶＋房子車子）</span><b>${money(b.as)}</b></div><div class="mbal"><span>總負債（卡費＋貸款）</span><b class="neg">${money(b.li)}</b></div></div>
+      <div class="mbal"><span>總資產（帳戶＋房子車子股票基金）</span><b>${money(b.as)}</b></div><div class="mbal"><span>總負債（卡費＋貸款）</span><b class="neg">${money(b.li)}</b></div></div>
     ${ASSETS().length ? ASSETS().map(a => `<button class="bud" data-id="${a.id}"><span class="bud-h"><span>${ASSET_K[a.kind][0]} ${esc(a.name)}</span><b>${a.kind === 'none' ? '' : money(+a.value || 0)}</b></span>
+      ${a.kind === 'stock' && (a.sym || +a.qty) ? `<small>${STK_M[a.mkt] || ''} ${esc(a.sym || '')}${+a.qty ? `・${+a.qty} 股` : ''}${+a.cost ? `・成本 ${money(+a.cost)}` : ''}</small>` : ''}${a.nw === false ? '<small class="muted">不算進淨資產</small>' : ''}
       ${(a.loans || []).map(l => { const i = loanInfo(l); return `<small>${LOAN_K[l.kind][0]}：還剩 ${money(i.left)}・${i.paid}/${i.total} 期</small><span class="bar"><i style="width:${i.total ? i.paid / i.total * 100 : 0}%"></i></span>`; }).join('')}</button>`).join('')
-      : '<p class="empty">還沒有資產。按右上角「＋ 新增資產」加房子、車子，或只加一筆貸款（信貸、個人貸款）。</p>'}`);
+      : '<p class="empty">還沒有資產。按右上角「＋ 新增資產」加房子、車子、股票、基金，或只加一筆貸款（信貸、個人貸款）。</p>'}`);
   $('#as-close').onclick = done;
   $('#as-add').onclick = () => editAsset(null, () => openAssets(back));
   $('#sheet').querySelectorAll('[data-id]').forEach(e => e.onclick = () => editAsset(ASSETS().find(a => a.id === e.dataset.id), () => openAssets(back)));
@@ -1857,19 +1862,29 @@ function editAsset(a, back) {
   const isNew = !a, v = a ? { ...a } : { kind: 'house', name: '', value: '', loans: [] };
   const draw = () => {
     openSheet(`<div class="shead"><button class="txt" id="ae-back">‹ 返回</button><b>${isNew ? '新增資產' : '修改資產'}</b><button class="txt strong" id="ae-save">儲存</button></div>
-      <div class="seg aek">${Object.entries(ASSET_K).map(([k, [i, n]]) => `<button type="button" data-k="${k}" class="${v.kind === k ? 'on' : ''}">${i} ${n}</button>`).join('')}</div>
-      <label>名字</label><input id="ae-name" value="${esc(v.name)}" placeholder="${{ house: '例如：家、投資房', car: '例如：Toyota', other: '例如：黃金', none: '例如：銀行信貸' }[v.kind]}">
-      ${v.kind === 'none' ? '' : `<label>現在大概值多少（${CUR.sym}）</label><input id="ae-val" type="number" ${amtAttrs()} value="${v.value || ''}">`}
-      <div class="sec acc-sec"><span>貸款</span><button class="txt strong" id="ae-loan" type="button">＋ 新增貸款</button></div>
+      <div class="seg seg3 aek">${Object.entries(ASSET_K).map(([k, [i, n]]) => `<button type="button" data-k="${k}" class="${v.kind === k ? 'on' : ''}">${i} ${n}</button>`).join('')}</div>
+      ${v.kind === 'stock' ? `<label>交易日期（可不填）</label><input id="ae-tdate" type="date" class="aedate" value="${v.tdate || ''}">
+        <label>哪裡的股票</label><div class="seg seg3 aem">${Object.entries(STK_M).map(([k, n]) => `<button type="button" data-m="${k}" class="${(v.mkt || 'tw') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+        <div class="aerow"><div><label>名字</label><input id="ae-name" value="${esc(v.name)}" placeholder="${{ house: '例如：家、投資房', car: '例如：Toyota', stock: '例如：台積電', fund: '例如：某某全球基金', other: '例如：黃金', none: '例如：銀行信貸' }[v.kind]}"></div><div><label>股票代號</label><input id="ae-sym" value="${esc(v.sym || '')}" placeholder="${{ tw: '例如：2330', au: '例如：CBA', us: '例如：AAPL' }[v.mkt || 'tw']}"></div></div>
+        <div class="aerow"><div><label>幾股</label><input id="ae-qty" type="number" inputmode="decimal" step="any" value="${v.qty || ''}" placeholder="0"></div><div><label>成交價（每股 ${CUR.sym}）</label><input id="ae-price" type="number" inputmode="decimal" step="any" value="${v.price || ''}" placeholder="0"></div></div>
+        <label>成本金額（${CUR.sym}）</label><input id="ae-cost" type="number" ${amtAttrs()} value="${v.cost || ''}" placeholder="0">` : `<label>名字</label><input id="ae-name" value="${esc(v.name)}" placeholder="${{ house: '例如：家、投資房', car: '例如：Toyota', stock: '例如：台積電', fund: '例如：某某全球基金', other: '例如：黃金', none: '例如：銀行信貸' }[v.kind]}">${v.kind === 'fund' ? `<label>購買日期（可不填）</label><input id="ae-tdate" type="date" class="aedate" value="${v.tdate || ''}">` : ''}`}
+      ${v.kind === 'none' ? '' : `<label>${noLoan(v.kind) ? '現在總共值多少' : '現在大概值多少'}（${CUR.sym}）</label><input id="ae-val" type="number" ${amtAttrs()} value="${v.value || ''}">`}
+      ${noLoan(v.kind) ? `<p class="hint">先自己填總值，想更新的時候再改。${v.kind === 'stock' ? '股價自動更新還在測試，之後會用代號＋股數自動算。' : ''}外國的請先換成 ${CUR.sym} 再填。</p>
+        <label class="check"><input type="checkbox" id="ae-nw"${v.nw === false ? '' : ' checked'}> 算進淨資產</label>` : `<div class="sec acc-sec"><span>貸款</span><button class="txt strong" id="ae-loan" type="button">＋ 新增貸款</button></div>
       ${(v.loans || []).map((l, n) => { const i = loanInfo(l); return `<button class="bud" data-n="${n}"><span class="bud-h"><span>${LOAN_K[l.kind][0]}<small>${+l.rate || 0}%・每月 ${money(+l.pay || 0)}${+l.terms ? `・共 ${+l.terms} 期` : ''}・${+l.day} 號扣</small></span><b class="neg">${money(i.left)}</b></span>
-        <span class="bar"><i style="width:${i.total ? i.paid / i.total * 100 : 0}%"></i></span><small class="muted">已還 ${i.paid}/${i.total} 期${i.end ? `・預計 ${i.end.slice(0, 7).replace('-', '/')} 還清` : ''}</small></button>`; }).join('') || '<p class="hint">沒有貸款就不用加。</p>'}
+        <span class="bar"><i style="width:${i.total ? i.paid / i.total * 100 : 0}%"></i></span><small class="muted">已還 ${i.paid}/${i.total} 期${i.end ? `・預計 ${i.end.slice(0, 7).replace('-', '/')} 還清` : ''}</small></button>`; }).join('') || '<p class="hint">沒有貸款就不用加。</p>'}`}
       <p class="err" id="ae-err"></p>${isNew ? '' : '<div class="btns"><button class="danger" id="ae-del">刪除這個資產</button></div><p class="hint">刪除後貸款不再自動扣款；已經記的帳會留著。</p>'}`);
-    const keep = () => { v.name = $('#ae-name').value.trim(); v.value = $('#ae-val') ? parseFloat($('#ae-val').value) || 0 : 0; };
+    const keep = () => { v.name = $('#ae-name').value.trim(); v.value = $('#ae-val') ? parseFloat($('#ae-val').value) || 0 : 0;
+      if (v.kind === 'stock') { v.mkt = v.mkt || 'tw'; v.sym = $('#ae-sym').value.trim().toUpperCase(); v.qty = parseFloat($('#ae-qty').value) || 0;
+        v.price = parseFloat($('#ae-price').value) || 0; v.cost = parseFloat($('#ae-cost').value) || 0; }
+      if ($('#ae-tdate')) v.tdate = $('#ae-tdate').value || '';
+      if ($('#ae-nw')) v.nw = $('#ae-nw').checked; else v.nw = true; };
     const commit = () => { keep(); if (!v.name) v.name = ASSET_K[v.kind][1]; if (isNew && !a) { a = { id: uid(), ...v }; ASSETS().push(a); } else Object.assign(a, v); v.loans = a.loans = a.loans || []; save(); };
     $('#sheet .aek').onclick = e => { const b = e.target.closest('button'); if (!b) return; keep(); v.kind = b.dataset.k; draw(); };
+    if ($('#sheet .aem')) $('#sheet .aem').onclick = e => { const b = e.target.closest('button'); if (!b) return; keep(); v.mkt = b.dataset.m; draw(); };
     $('#ae-back').onclick = back;
     $('#ae-save').onclick = () => { commit(); toast('已儲存'); back(); };
-    $('#ae-loan').onclick = () => { commit(); editLoan(a, null, () => editAsset(a, back)); };
+    if ($('#ae-loan')) $('#ae-loan').onclick = () => { commit(); editLoan(a, null, () => editAsset(a, back)); };
     $('#sheet').querySelectorAll('[data-n]').forEach(b => b.onclick = () => { commit(); editLoan(a, a.loans[+b.dataset.n], () => editAsset(a, back)); });
     if ($('#ae-del')) $('#ae-del').onclick = () => { $('#ae-del').outerHTML = '<button class="danger" id="ae-del2">確定刪除</button>';
       $('#ae-del2').onclick = () => { db.assets = ASSETS().filter(z => z !== a); save(); toast('已刪除'); back(); }; };
