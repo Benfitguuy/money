@@ -203,7 +203,7 @@ async function syFirst(back) {
   const n = d => `<b>${(d.accounts || []).length}</b> 個帳戶、<b>${(d.expenses || []).length}</b> 筆紀錄`;
   openSheet(`<h3>☁️ 兩邊都有資料</h3><p class="bk-info">帳號裡：${n(row.data)}<br>這支手機：${n(local)}</p>
     <p class="hint">「合併」會把兩邊的紀錄放在一起（同一筆只留一份）。不確定就選合併。</p>
-    <div class="btns bkbtns"><button class="primary" id="sy-m">合併兩邊</button><button id="sy-r">只用帳號裡的<small>這支手機的資料會先留一份，可以在「備份」救回</small></button><button id="sy-x">取消（登出）</button></div>`);
+    <div class="btns bkbtns"><button class="primary" id="sy-m">合併兩邊</button><button id="sy-r">只用帳號裡的<small>這支手機的資料會先留一份，可以在「設定 › 其他 › 匯入」救回</small></button><button id="sy-x">取消（登出）</button></div>`);
   $('#sy-m').onclick = () => { SY.setBase({}); SY.set({ rev: -1 }); syncNow(true).then(() => done('合併好了')); };
   $('#sy-r').onclick = () => {
     bkSet(BK.app + '-before-import', JSON.stringify({ app: BK.app, name: BK.name, format: 1, exported: new Date().toISOString(), data: bkCollect() }));
