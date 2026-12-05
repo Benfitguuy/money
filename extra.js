@@ -747,7 +747,21 @@ async function exportBackup() {
   bkSet(BK.app + '-lastbackup', now.toISOString());
   toast('備份檔做好了'); openBackup();
 }
-function askImport(src, isUndo) {
+// v3.35.6：把備份裡「現在沒有的」帳加回來，現在的全部留著（照 id／k 比對；不是陣列的設定照現在的）
+function bkAddMissing(cur, bak) {
+  const out = JSON.parse(JSON.stringify(cur || {})), add = {};
+  const kf = v => v && typeof v === 'object' ? (v.id != null ? 'i:' + v.id : v.k != null ? 'k:' + v.k : null) : null;
+  for (const k of Object.keys(bak || {})) {
+    const b = bak[k];
+    if (!(k in out)) { out[k] = b; if (Array.isArray(b)) add[k] = b.length; continue; }
+    if (!Array.isArray(b) || !Array.isArray(out[k])) continue;
+    const have = new Set(out[k].map(kf).filter(Boolean));
+    for (const v of b) { const kk = kf(v); if (kk && !have.has(kk)) { out[k].push(v); have.add(kk); add[k] = (add[k] || 0) + 1; } }
+  }
+  return { out, add };
+}
+function bkSaveBefore() { bkSet(BK.app + '-before-import', JSON.stringify({ app: BK.app, name: BK.name, format: 1, exported: new Date().toISOString(), data: bkCollect() })); }
+function askImport(src, isUndo, step) {
   let j = src;
   if (typeof src === 'string') { try { j = JSON.parse(src); } catch (e) { toast('看不懂這個檔案'); return; } }
   if (!j || j.app !== BK.app || !j.data || typeof j.data !== 'object') { toast(`這不是「${BK.name}」的備份檔`); return; }
@@ -756,7 +770,33 @@ function askImport(src, isUndo) {
     <p class="bk-info">${j.exported ? `${isUndo ? '資料時間' : '備份時間'}：<b>${bkDate(j.exported)}</b><br>` : ''}${esc(sum)}</p>
     <p class="hint">這支手機上現在的資料會被<b>取代</b>（不會合併）。現在的資料會先自動留一份，匯錯了可以到「設定 › 其他 › 匯入」按「↩️ 救回匯入前的資料」。</p>
     <div class="btns"><button class="primary" id="bk-ok">確定${isUndo ? '救回' : '匯入'}</button><button id="bk-no">‹ 返回</button></div>`);
-  $('#bk-no').onclick = () => openBackup();
+  if (!isUndo && typeof syOn === 'function' && syOn() && step !== 'replace') {   // v3.35.6 有登入：先警告，預設「加回來」
+    $('#sheet').querySelector('p.hint').outerHTML = `<p class="hint bk-warn">⚠️ 你<b>有登入帳號</b>：這裡改了，<b>同一個帳號的另一支手機也會一起改</b>。</p>`;
+    $('#sheet').querySelector('.btns').outerHTML = `<div class="btns bkbtns">
+      <button class="primary" id="bk-add">➕ 把備份裡的帳加回來<small>現在的帳全部留著，只加回備份裡有、現在沒有的</small></button>
+      <button id="bk-rep">整個換成備份<small>備份之後記的帳會不見，另一支手機也一樣</small></button>
+      <button id="bk-no">‹ 返回</button></div>`;
+    $('#bk-no').onclick = () => openBackup();
+    $('#bk-rep').onclick = () => askImport(j, false, 'replace');
+    $('#bk-add').onclick = () => {
+      const r = bkAddMissing(bkCollect()[Store.KEY], j.data[Store.KEY]), a = r.add;
+      const n = (a.expenses || 0), m = (a.accounts || 0), o = Object.keys(a).filter(k => k !== 'expenses' && k !== 'accounts').reduce((t, k) => t + a[k], 0);
+      if (!n && !m && !o) { toast('備份裡的帳現在都有了，不用加'); return; }
+      bkSaveBefore();
+      if (!bkSet(Store.KEY, JSON.stringify(r.out))) { toast('匯入失敗：手機空間不夠'); return; }
+      window.__bkReloading = true;
+      toast('加回 ' + [n ? n + ' 筆紀錄' : '', m ? m + ' 個帳戶' : '', o ? o + ' 個其他項目' : ''].filter(Boolean).join('、'));
+      setTimeout(() => location.reload(), 900);
+    };
+    return;
+  }
+  if (step === 'replace') {
+    $('#sheet').querySelector('h3').textContent = '⚠️ 確定要整個換成備份？';
+    $('#sheet').querySelector('p.hint').outerHTML = `<p class="hint bk-warn">備份之後記的帳會<b>不見</b>，<b>另一支手機也會一起不見</b>。<br>換錯了可以到「設定 › 其他 › 匯入」按「↩️ 救回匯入前的資料」。</p>`;
+    $('#bk-ok').textContent = '確定整個換掉'; $('#bk-ok').classList.add('danger');
+  }
+  if (isUndo && typeof syOn === 'function' && syOn()) $('#sheet').querySelector('p.hint').insertAdjacentHTML('beforeend', '<br>⚠️ 你有登入帳號，另一支手機也會一起變回去。');
+  $('#bk-no').onclick = () => step === 'replace' ? askImport(j, false) : openBackup();
   $('#bk-ok').onclick = () => {
     bkSet(BK.app + '-before-import', JSON.stringify({ app: BK.app, name: BK.name, format: 1, exported: new Date().toISOString(), data: bkCollect() }));
     let ok = true;
