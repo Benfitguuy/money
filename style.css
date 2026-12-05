@@ -748,3 +748,13 @@ body.th-money .island.night{background:linear-gradient(#27325A 0%,#3E4C80 40%,#8
 /* v3.35.6 有登入時匯入的警告 */
 .bk-warn { background: #FFF4E5; border-radius: 10px; padding: 10px 12px; color: #8A4B00; }
 #bk-ok.danger { background: #D64545; border-color: #D64545; color: #fff; }
+
+/* v3.35.8 還款 */
+.seg.ttype4{grid-template-columns:repeat(4,1fr)}
+.seg.ttype4 button{font-size:14px;padding-left:2px;padding-right:2px}
+.seg.seg2{grid-template-columns:repeat(2,1fr)}
+.seg.ttype4+.ddir{margin-top:12px}
+.whochips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.whochips .pill{border:2px solid transparent;padding:8px 12px}
+.whochips .pill small{margin-left:6px;opacity:.7}
+.whochips .pill.on{border-color:#6E9478;background:#EEF4EF;font-weight:700}
