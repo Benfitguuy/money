@@ -929,7 +929,7 @@ function openTx(x) { const t = txType(x); if (t === 'adjust') openAdjust(x); els
 // ====================================================================
 // 記一筆（v3.0 重寫：多分類、專案、分期、分帳／代墊、已對帳鎖住）
 // ====================================================================
-function openExpense(x) {
+function openExpense(x, pre) {
   if (!x && !getMe()) return askMe(() => openExpense(null));
   const isNew = !x;
   const grp = x && x.inst ? db.expenses.filter(z => z.inst && z.inst.g === x.inst.g).sort((a, b) => a.inst.k - b.inst.k) : null;
@@ -956,6 +956,9 @@ function openExpense(x) {
   if (isNew) { f.cat = (catsOf('expense')[0] || {}).k; f.plan = defaultPlan(f.acct); f.cur = acur(f.acct); }
   if (isNew) { f.own = 'home'; f.cat = catFor('home'); } else if (!f.own) f.own = catBiz(f.cat) ? 'biz' : 'home';
   f.splits.forEach(s => { if (!s.own) s.own = catBiz(s.cat) ? 'biz' : 'home'; });
+  if (pre) { ['amount', 'date', 'note', 'acct'].forEach(k => { if (pre[k] != null && pre[k] !== '') f[k] = pre[k]; });   // v3.35.8 從「還款」切回來
+    if (pre.type && pre.type !== f.type) { f.type = pre.type; if (f.type !== 'transfer' && catInfo(f.cat).kind !== f.type) { f.cat = (catsOf(f.type)[0] || {}).k; f.sub = ''; }
+      if (f.type !== 'expense') { f.splits = []; f.mode = 'none'; f.share = []; f.owedTo = ''; f.inst = { n: 0, fee: 0 }; f.items = []; } if (f.type === 'transfer') f.cur = acur(f.acct); } }
   let locked = !isNew && (grp ? grp.some(z => z.rc) : !!x.rc);
   const oldIds = new Set(grp ? grp.map(z => z.id) : x ? [x.id] : []);
   const projApply = id => { const p = projInfo(id); if (p.cur && p.cur !== HOME && acur(f.acct) === HOME) { f.cur = p.cur; f.fxMode = p.fx === 'manual' ? 'manual' : 'auto'; f.rate = p.fx === 'manual' && p.rate ? p.rate : 0; } };
@@ -981,10 +984,11 @@ function openExpense(x) {
     const pj = projInfo(f.proj || PROJ_DAILY);
     const fee = +f.inst.fee || 0;
     const tac = f.type === 'transfer' && f.toAcct ? acur(f.toAcct) : '';
+    const canDebt = !grp && !locked;   // v3.35.8
     openSheet(`
       <div class="shead"><button class="txt" id="x-cancel">取消</button><b>${isNew ? '新增一筆記錄' : '修改這筆'}</b>${locked ? '<span class="muted">🔒</span>' : isNew ? '<button class="txt strong" id="x-save">儲存</button>' : '<button class="txt deltxt" id="x-del">刪除</button>'}</div>
       ${locked ? `<div class="lockbar">🔒 這筆已經對帳，先鎖住了。<button class="txt strong" id="x-unlock">解除鎖定</button></div>` : ''}
-      <div class="seg seg3 ttype">${[['expense', '支出'], ['income', '收入'], ['transfer', '轉帳']].map(([k, n]) =>
+      <div class="seg ${canDebt ? 'ttype4' : 'seg3'} ttype">${[['expense', '支出'], ['income', '收入'], ['transfer', '轉帳']].concat(canDebt ? [['debt', '🤝 還款']] : []).map(([k, n]) =>
         `<button type="button" data-t="${k}" class="${k === f.type ? 'on' : ''}">${n}</button>`).join('')}</div>
       <div class="amtbox">${f.type === 'transfer' ? `<span>${curInfo(tc).sym}</span>` : `<button type="button" class="curbtn" id="x-cur" aria-label="換幣別">${curInfo(tc).sym}<small>▾</small></button>`}<input id="x-amt" type="number" ${amtAttrsC(tc)} min="0" value="${f.amount}" placeholder="${curInfo(tc).dec ? '0.00' : '0'}"></div>
       ${isExp && !locked ? `<div class="scanrow"><button type="button" class="pill scanbtn" id="x-scan">📷 ${RCPT_MODE === 'qr' ? '掃發票自動拆' : '拍收據自動拆'}</button>${hadPhoto ? '<button type="button" class="pill scanbtn" id="x-photo">🧾 看照片</button>' : ''}${f.photo ? '<span class="muted">📎 照片會存</span>' : ''}</div>` : ''}
@@ -1025,7 +1029,9 @@ function openExpense(x) {
     $('#x-amt').oninput = () => { $('#x-err').textContent = ''; };
     $('#x-amt').onchange = () => { keep(); if (p || f.mode !== 'none' || f.inst.n > 1 || foreign) draw(); };
     if (isNew && !f.amount) setTimeout(() => { const i = $('#x-amt'); if (i) i.focus(); }, 60);
-    $('#sheet .ttype').onclick = e => { const b = e.target.closest('button'); if (!b) return; keep(); f.type = b.dataset.t;
+    $('#sheet .ttype').onclick = e => { const b = e.target.closest('button'); if (!b) return; keep();
+      if (b.dataset.t === 'debt') return openDebt(null, { dir: 'collect', amount: f.cur === HOME ? f.amount : '', acct: f.acct || '', date: f.date, note: f.note }, null, { orig: first || null, ids: [...oldIds] });   // v3.35.8
+      f.type = b.dataset.t;
       if (f.type !== 'transfer' && catInfo(f.cat).kind !== f.type) { f.cat = (catsOf(f.type)[0] || {}).k; f.sub = ''; }
       if (f.type !== 'expense') { f.splits = []; f.mode = 'none'; f.share = []; f.owedTo = ''; f.inst = { n: 0, fee: 0 }; f.items = []; }
       if (f.type === 'transfer') f.cur = acur(f.acct); draw(); };
@@ -1384,21 +1390,25 @@ function openPerson(who, back) {
   $('#sheet').querySelectorAll('.xrow').forEach(b => b.onclick = () => { const x = db.expenses.find(z => z.id === b.dataset.id); if (!x) return; if (txType(x) === 'debt') openDebt(x, null, me); else openExpense(x); });
 }
 // ---- 借出／收回／借入／還錢（一筆） ----
-function openDebt(x, preset, back) {
+function openDebt(x, preset, back, conv) {
   const isNew = !x;
   const f = Object.assign({ dir: 'lend', who: '', amount: '', acct: (db.accounts.find(a => a.type === 'bank') || db.accounts[0] || {}).id || '', date: ymd(new Date()), note: '' }, preset || {}, x || {});
   let locked = !isNew && !!x.rc;
   const done = back || (() => { closeSheet(); renderMoney(); });
   const draw = () => {
     const a = acctOf(f.acct), outflow = f.dir === 'lend' || f.dir === 'payback';
-    openSheet(`<div class="shead"><button class="txt" id="d-cancel">${back ? '‹ 返回' : '取消'}</button><b>${isNew ? '借還款' : '修改借還款'}</b>${locked ? '<span class="muted">🔒</span>' : '<button class="txt strong" id="d-save">儲存</button>'}</div>
+    const CONV_DIR = { collect: '別人還我', payback: '我還別人' };   // v3.35.8 從「記一筆」切過來
+    const TT4 = conv ? `<div class="seg ttype4 ttype">${[['expense', '支出'], ['income', '收入'], ['transfer', '轉帳'], ['debt', '🤝 還款']].map(([k, n]) => `<button type="button" data-t="${k}" class="${k === 'debt' ? 'on' : ''}">${n}</button>`).join('')}</div>` : '';
+    const owe = conv ? Object.values(ledger()).filter(p => f.dir === 'collect' ? p.recv > 0 : p.pay > 0) : [];
+    const CHIPS = owe.length ? `<div class="whochips">${owe.map(p => `<button type="button" class="pill${p.who === f.who ? ' on' : ''}" data-w="${esc(p.who)}">${esc(p.who)}<small>${f.dir === 'collect' ? '欠你' : '你欠'} ${money(f.dir === 'collect' ? p.recv : p.pay)}</small></button>`).join('')}</div>` : '';
+    openSheet(`<div class="shead"><button class="txt" id="d-cancel">${back ? '‹ 返回' : '取消'}</button><b>${conv ? (conv.orig ? '修改這筆' : '新增一筆記錄') : isNew ? '借還款' : '修改借還款'}</b>${locked ? '<span class="muted">🔒</span>' : '<button class="txt strong" id="d-save">儲存</button>'}</div>
       ${locked ? '<div class="lockbar">🔒 這筆已經對帳，先鎖住了。<button class="txt strong" id="d-unlock">解除鎖定</button></div>' : ''}
-      <div class="seg ddir">${Object.entries(DEBT_DIR).map(([k, n]) => `<button type="button" data-d="${k}" class="${f.dir === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-      <p class="hint">${{ lend: '我借錢給別人 → 應收', collect: '別人還我錢 → 沖銷應收', borrow: '我跟別人借錢 → 應付', payback: '我還別人錢 → 沖銷應付' }[f.dir]}。不算收入也不算支出。</p>
+      ${TT4}<div class="seg ddir${conv ? ' seg2' : ''}">${Object.entries(conv ? CONV_DIR : DEBT_DIR).map(([k, n]) => `<button type="button" data-d="${k}" class="${f.dir === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <p class="hint">${{ lend: '我借錢給別人 → 應收', collect: '別人還我錢 → 沖銷應收', borrow: '我跟別人借錢 → 應付', payback: '我還別人錢 → 沖銷應付' }[f.dir]}。不算收入也不算支出。</p>${conv ? CHIPS : ''}
       <div class="amtbox"><span>${CUR.sym}</span><input id="d-amt" type="number" ${amtAttrs()} min="0" value="${f.amount}" placeholder="${CUR.dec ? '0.00' : '0'}"></div>
       <div class="list">
         <div class="lrow"><span class="lk">${f.dir === 'lend' ? '借給' : f.dir === 'collect' ? '誰還的' : f.dir === 'borrow' ? '跟誰借' : '還給'}</span><input id="d-who" list="d-people" value="${esc(f.who)}" placeholder="名字"><datalist id="d-people">${peopleOpts()}</datalist></div>
-        <button class="lrow" id="d-acct"><span class="lk">${outflow ? '從哪付' : '存進'}</span><span class="lv">${a ? ACCT_T[a.type].icon + ' ' + esc(a.name) : '<em>不經過帳戶（例如直接抵掉）</em>'}</span><span class="chev">›</span></button>
+        <button class="lrow" id="d-acct"><span class="lk">${outflow ? '從哪付' : '存進'}</span><span class="lv">${a ? ACCT_T[a.type].icon + ' ' + esc(a.name) : conv ? '<em>選擇帳戶</em>' : '<em>不經過帳戶（例如直接抵掉）</em>'}</span><span class="chev">›</span></button>
         <label class="lrow"><span class="lk">日期</span><input id="d-date" type="date" value="${f.date}"></label>
         <label class="lrow"><span class="lk">備註</span><input id="d-note" value="${esc(f.note || '')}" placeholder="可以不填"></label>
       </div><p class="err" id="d-err"></p>
@@ -1407,14 +1417,18 @@ function openDebt(x, preset, back) {
     $('#sheet .ddir').onclick = e => { const b = e.target.closest('button'); if (!b) return; keep(); f.dir = b.dataset.d; draw(); };
     $('#d-acct').onclick = () => { keep(); pickAccount(f.acct, id => { f.acct = f.acct === id ? '' : id; draw(); }, draw); };
     $('#d-cancel').onclick = () => back ? back() : closeSheet();
+    if (conv) { $('#sheet .ttype').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.t === 'debt') return; keep(); openExpense(conv.orig, { type: b.dataset.t, amount: f.amount, date: f.date, note: f.note, acct: f.acct }); };   // v3.35.8
+      $('#sheet').querySelectorAll('[data-w]').forEach(b => b.onclick = () => { keep(); f.who = b.dataset.w; draw(); }); }
     if ($('#d-unlock')) $('#d-unlock').onclick = () => { keep(); delete x.rc; save(); locked = false; draw(); };
     if ($('#d-save')) $('#d-save').onclick = () => {
       keep(); const amount = r2(parseFloat(f.amount));
       if (!(amount > 0)) return $('#d-err').textContent = '請輸入金額';
       if (!f.who.trim()) return $('#d-err').textContent = '請填名字';
       if (!f.date) return $('#d-err').textContent = '請選日期';
+      if (conv && !f.acct) return $('#d-err').textContent = f.dir === 'collect' ? '請選錢存進哪個帳戶' : '請選從哪個帳戶付';   // v3.35.8
       const data = { type: 'debt', cat: 'debt', dir: f.dir, who: f.who.trim(), amount, acct: f.acct || '', date: f.date, note: (f.note || '').trim() };
-      if (isNew) db.expenses.push({ id: uid(), t: Date.now(), by: getMe(), ...data }); else Object.assign(x, data);
+      if (conv && conv.orig) { const o = conv.orig; db.expenses = db.expenses.filter(z => !conv.ids.includes(z.id)); db.expenses.push({ id: o.id, t: o.t || Date.now(), by: o.by || getMe(), ...data }); }   // v3.35.8 原本那筆（例如 Apple Pay 自動記的收入）直接變成還款
+      else if (isNew) db.expenses.push({ id: uid(), t: Date.now(), by: getMe(), ...data }); else Object.assign(x, data);
       save(); toast(f.dir === 'collect' ? '已沖銷' : '記好了'); if (!back) moneyMonth = f.date.slice(0, 7); done();
     };
     if ($('#d-del')) $('#d-del').onclick = () => { $('#d-del').outerHTML = '<button class="danger" id="d-del2">確定刪除</button>';
