@@ -372,7 +372,7 @@ function openPending() {
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#auto-pend')) openPending(); });
 
 // ---- 設定：產生這支手機的捷徑通行碼 ----
-const AUTO_SC_URL = 'https://www.icloud.com/shortcuts/87249c35206c4970b56b0acdcd5db52c';           // v3.15「錢包自動記帳」捷徑的 iCloud 連結（Ben 做好後填進 .env 的 SHORTCUT_URL）
+const AUTO_SC_URL = 'https://www.icloud.com/shortcuts/2369aa5007884496ac5c721ebe75cff0';           // v3.15「錢包自動記帳」捷徑的 iCloud 連結（Ben 做好後填進 .env 的 SHORTCUT_URL）
 const AUTO_SC_NAME = '錢包自動記帳';
 const autoTok = () => { try { return localStorage.getItem(autoKey()) || ''; } catch (e) { return ''; } };
 const autoFlag = (k, v) => { try { if (v === undefined) return localStorage.getItem(BK.app + '-au-' + k); localStorage.setItem(BK.app + '-au-' + k, v); } catch (e) { return null; } };
@@ -408,11 +408,11 @@ function openAuto(back, pg) {   // v3.22（2026-12-01，Sarah）一步一步設�
     btns = `<button class="primary" id="au-go">${done[1] ? '繼續設定' : '開始設定'}</button>`;
   } else if (pg === 1) {
     body = item(1, '按「加入捷徑」', '會打開捷徑 App。通行碼已經先幫你複製好，問你的時候按「<b>貼上</b>」。加好後回到錢包。')
-      + `<p class="hint">已經加過的話，會問要不要取代，選「取代」。<br>如果加入時沒有問通行碼：打開「${AUTO_SC_NAME}」捷徑，把最上面「文字」裡的「貼上通行碼」換成你的通行碼（直接貼上）。</p>`
+      + `<p class="hint">已經加過的話，會問要不要取代，選「取代」。<br>如果加入時沒有問通行碼：打開「${AUTO_SC_NAME}」捷徑，把最上面「文字」裡的「貼上通行碼」換成你的通行碼（直接貼上）。<br><b>以前裝過「錢包自動記帳 2」的話</b>：新的加好以後，把舊的「錢包自動記帳 2」刪掉，不然刷一次卡會記兩筆。</p>`
       + (AUTO_SC_URL.startsWith('http') ? '' : '<p class="err">捷徑連結還沒準備好（Adam 還在做）。</p>');
     btns = done[1] ? `<button class="primary" id="au-next">下一步</button><button class="txt" id="au-add">再加入一次</button>` : `<button class="primary" id="au-add"${AUTO_SC_URL.startsWith('http') ? '' : ' disabled'}>加入捷徑</button>`;
   } else if (pg === 2) {
-    body = item(2, '讓捷徑收到通知就自動跑', `打開捷徑 App，點「<b>${AUTO_SC_NAME}</b>」<br>→ 最上面加開始條件「<b>當我收到來自 App 的通知時</b>」<br>→ App 選「<b>錢包</b>」，存好`);
+    body = item(2, '讓捷徑收到通知就自動跑', `打開捷徑 App，點「<b>${AUTO_SC_NAME}</b>」<br>→ 最上面如果已經有「當我收到來自…的通知時」，只要把它打開（按「加入」）就好；沒有的話，加開始條件「<b>當我收到來自 App 的通知時</b>」<br>→ App 選「<b>錢包</b>」，存好`);
     btns = done[2] ? `<button class="primary" id="au-next">下一步</button><button class="txt" id="au-open">打開捷徑 App</button>` : `<button class="primary" id="au-open">打開捷徑 App</button><button class="txt strong" id="au-did">我設定好了</button>`;
   } else if (pg === 3) {
     body = item(3, '把你的銀行 App 也勾進去', '剛剛選「錢包」的地方，再勾你的銀行、信用卡 App，它們跳通知時也會自動記帳。<br>以後想再加：捷徑 App › 點「' + AUTO_SC_NAME + '」› 最上面的通知 › App。');
