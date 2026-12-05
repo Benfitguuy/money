@@ -744,3 +744,7 @@ body.th-money .island.night{background:linear-gradient(#27325A 0%,#3E4C80 40%,#8
 /* v3.35.5 2026-12-04 22:30 Sarah 選 B「分類的那個框框小一點，或者是靠左邊一點」：外食一個框框（跟字一樣寬、靠左）、拆一個框框（最右邊） */
 #sheet .lrow.catrow .lvbtn{flex:0 1 auto;justify-content:flex-start;background:#F1EEE8;border-radius:12px;padding:6px 12px;margin-left:2px}
 #sheet .lrow.catrow .pickbtn{margin-left:auto;padding:7px 12px;border-radius:12px}
+
+/* v3.35.6 有登入時匯入的警告 */
+.bk-warn { background: #FFF4E5; border-radius: 10px; padding: 10px 12px; color: #8A4B00; }
+#bk-ok.danger { background: #D64545; border-color: #D64545; color: #fff; }
