@@ -343,6 +343,7 @@ function renderSet() {
     <div class="list"><button class="lrow" id="set-isle"><span class="ci" style="background:#DFEEDD">🏝️</span><span class="lv big">動態小島<small>${isleText()}</small></span><span class="chev">›</span></button></div>
     <div class="sec">其他</div>
     <div class="list"><button class="lrow" id="set-shop"><span class="ci">🏪</span><span class="lv big">商店<small>${SHOPS().length} 家・記錄時可以選</small></span><span class="chev">›</span></button>
+      <button class="lrow" id="set-font"><span class="ci" style="background:#EDE7F6">🔤</span><span class="lv big">字體<small>${fontOf() === 'jason' ? '清松手寫體' : '甜圓體'}・只改這支手機</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-me"><span class="ci">👥</span><span class="lv big">人物設定<small>${getMe() ? '這支手機是 ' + esc(nm(getMe())) + '・' : ''}${peopleName()}・名字、造型</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-bkout"><span class="ci">📤</span><span class="lv big">匯出<small>備份檔・${bkGet(BK.app + '-lastbackup') ? '上次匯出：' + bkDate(bkGet(BK.app + '-lastbackup')) : '還沒匯出過・換手機前一定要做'}</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-bkin"><span class="ci">📥</span><span class="lv big">匯入<small>備份檔、從其他記帳 App 匯入 CSV</small></span><span class="chev">›</span></button>
@@ -358,6 +359,7 @@ function renderSet() {
   $('#set-bkout').onclick = () => openBackup(() => { closeSheet(); renderSet(); }, 'out');   // 2026-12-04 匯出、匯入分成兩行
   $('#set-bkin').onclick = () => openBackup(() => { closeSheet(); renderSet(); }, 'in');
   $('#set-shop').onclick = () => manageStores();
+  $('#set-font').onclick = () => pickFont(() => { closeSheet(); renderSet(); });   // v3.36 Sarah：選字體
   $('#set-guide').onclick = () => { location.href = 'guide.html'; };   // 2026-12-04 Sarah：新手使用說明放在 設定 › 其他
   $('#set-isle').onclick = () => pickIsle(() => { closeSheet(); renderSet(); });
   $('#set-proj').onclick = () => manageProjects(() => { closeSheet(); renderSet(); });
@@ -2412,3 +2414,18 @@ function bizMigrate() {                           // 工作室分類：「工作
   db.bizv = 2; save();
 }
 setTimeout(bizCheck, 300); setInterval(bizCheck, 5000);   // 登入／登出後幾秒內會跟著變
+
+// ---- v3.36 字體（存在這支手機） ----
+function fontOf() { try { return localStorage.getItem('our-wallet-font') === 'jason' ? 'jason' : 'round'; } catch (e) { return 'round'; } }
+function pickFont(back) {
+  const cur = fontOf();
+  const opt = (k, name, fam) => `<button type="button" data-f="${k}" class="${cur === k ? 'on' : ''}"><span class="fp-name">${cur === k ? '✓ ' : ''}${name}</span><span class="fp-demo" style="font-family:${fam}">今天買了咖啡 A$5.50</span></button>`;
+  openSheet(`<div class="shead"><button class="txt" id="fp-back">‹ 返回</button><b>字體</b><span></span></div>
+    <div class="font-pick">${opt('round', '甜圓體（原本的）', "'Chiron GoRound TC',sans-serif")}${opt('jason', '清松手寫體', "'JasonWriting1','Chiron GoRound TC',sans-serif")}</div>
+    <p class="hint">只會改這支手機。第一次選清松手寫體要有網路，下載一下就好。</p>`);
+  $('#fp-back').onclick = back;
+  $('#sheet').querySelectorAll('.font-pick button').forEach(b => b.onclick = () => {
+    const k = b.dataset.f; try { localStorage.setItem('our-wallet-font', k); } catch (e) { }
+    document.documentElement.classList.toggle('font-jason', k === 'jason'); pickFont(back);
+  });
+}
