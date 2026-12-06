@@ -2429,3 +2429,52 @@ function pickFont(back) {
     document.documentElement.classList.toggle('font-jason', k === 'jason'); pickFont(back);
   });
 }
+
+// ---- v3.37 統計：月／年／近 12 個月、每個月展開 ----
+let statSpan = 'month';
+const statOpenK = new Set(), listOpen = new Set();
+
+function statRange() {               // [開始月, 結束月]（含）
+  if (statSpan === 'year') { const y = moneyMonth.slice(0, 4); return [y + '-01', y + '-12']; }
+  if (statSpan === '12m') { const d = new Date(); return [ymd(new Date(d.getFullYear(), d.getMonth() - 11, 1)).slice(0, 7), ymd(d).slice(0, 7)]; }
+  return [moneyMonth, moneyMonth];
+}
+function statIn(date) { if (statBy === 'sub') return date.slice(0, 7) === moneyMonth; const [a, b] = statRange(), m = date.slice(0, 7); return m >= a && m <= b; }
+function statTitle() { const [a] = statRange(); if (statSpan === 'year') return `${a.slice(0, 4)}年`; if (statSpan === '12m') return '近 12 個月'; return `${+a.slice(0, 4)}年${+a.slice(5)}月`; }
+const statKeyOf = r => statBy === 'cat' ? (r.cat || 'other') : statBy === 'proj' ? r.proj : (r.acct || '_none');
+const byDaySort = (a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (b.t || 0) - (a.t || 0);
+function dayRows(xs) { let h = '', last = ''; xs.slice().sort(byDaySort).forEach(x => { if (x.date !== last) { last = x.date; const d = parseYmd(x.date); h += `<div class="mday-h">${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）</div>`; } h += xrowHtml(x); }); return h; }
+function noteClean37() {   // Sarah 12/6 選 A：自動記帳填的備註（例如 American Express$176.48）清掉，原文留在 raw
+  let n = 0; for (const x of db.expenses) if (String(x.id || '').startsWith('ib_') && x.note && /\$\s?\d/.test(x.note)) { if (!x.raw) x.raw = x.note; x.note = ''; n++; }
+  if (n) save();
+}
+const keepY = () => { const sc = $('.mscroll'), y = sc.scrollTop; renderMoney(); sc.scrollTop = y; };
+// ---- 統計：按一行（交通、外食…）直接在下面展開那一項的每一筆 ----
+function statRowsOpen(list) {
+  if (statBy === 'sub') return;
+  const body = $('#money-stat-body'); if (!body) return;
+  body.querySelectorAll('.srank[data-k]').forEach(el => {
+    const k = el.dataset.k;
+    if (statOpenK.has(k)) {
+      el.classList.add('open');
+      const xs = list.filter(x => statRows([x], statKind).some(r => String(statKeyOf(r)) === k));
+      el.insertAdjacentHTML('afterend', `<div class="sdetail">${xs.length ? dayRows(xs) : '<p class="empty">沒有紀錄</p>'}</div>`);
+    }
+    el.onclick = () => { statOpenK.has(k) ? statOpenK.delete(k) : statOpenK.add(k); keepY(); };
+  });
+  body.querySelectorAll('.sdetail').forEach(d => d.onclick = e => { const x = e.target.closest('.xrow'); if (!x) return; const t = db.expenses.find(z => z.id === x.dataset.id); if (t) openTx(t); });
+}
+// ---- 明細：一個月一行，按了展開／收起 ----
+function renderListMonths() {
+  const by = {};
+  for (const x of db.expenses) { const m = x.date.slice(0, 7); (by[m] = by[m] || []).push(x); }
+  const ms = Object.keys(by).sort().reverse(), all = ms.length && ms.every(m => listOpen.has(m));
+  const rows = ms.map(m => {
+    const xs = by[m], out = xs.filter(x => txType(x) === 'expense').reduce((s, x) => s + myAmt(x), 0), inc = xs.filter(x => txType(x) === 'income').reduce((s, x) => s + myAmt(x), 0), op = listOpen.has(m);
+    return `<button type="button" class="mrow${op ? ' open' : ''}" data-m="${m}"><span class="mi">🗓️</span><span class="mn">${+m.slice(0, 4)}年${+m.slice(5)}月<small>${xs.length} 筆${inc ? '・收入 ' + money(inc) : ''}</small></span><span class="mv neg">${money(out)}</span><span class="chev2">⌄</span></button>${op ? `<div class="mbody">${dayRows(xs)}</div>` : ''}`;
+  }).join('');
+  $('#money-list').innerHTML = `<div class="lm-bar"><span></span>${ms.length ? `<button type="button" id="lm-all">${all ? '⌃ 全部收起' : '⌄ 全部展開'}</button>` : ''}</div>`
+    + (rows || '<p class="empty">還沒有記帳，到「帳戶」頁按右上角「＋」記第一筆吧</p>');
+  if ($('#lm-all')) $('#lm-all').onclick = () => { if (all) listOpen.clear(); else ms.forEach(m => listOpen.add(m)); keepY(); };
+  $('#money-list').querySelectorAll('.mrow').forEach(b => b.onclick = () => { const m = b.dataset.m; listOpen.has(m) ? listOpen.delete(m) : listOpen.add(m); keepY(); });
+}
