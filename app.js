@@ -194,7 +194,6 @@ function renderMoney() {
     document.querySelectorAll('.st-by button').forEach(b => b.classList.toggle('on', b.dataset.b === statBy));
     document.querySelectorAll('.st-own button').forEach(b => b.classList.toggle('on', b.dataset.o === statOwn));
     document.querySelectorAll('.st-span button').forEach(b => b.classList.toggle('on', b.dataset.s === statSpan)); document.querySelector('.st-span').style.display = statBy === 'sub' ? 'none' : '';   // v3.37
-    document.querySelectorAll('.st-span button').forEach(b => b.classList.toggle('on', b.dataset.s === statSpan)); document.querySelector('.st-span').style.display = statBy === 'sub' ? 'none' : '';   // v3.37
     const rows = statRows(list, statKind);
     const total = rows.reduce((s, x) => s + x.amount, 0);
     const groups = {};
@@ -890,7 +889,6 @@ function bindMoney() {
   document.querySelectorAll('.st-kind button').forEach(b => b.onclick = () => { statKind = b.dataset.k; renderMoney(); });
   document.querySelectorAll('.st-by button').forEach(b => b.onclick = () => { statBy = b.dataset.b; renderMoney(); });
   document.querySelectorAll('.st-own button').forEach(b => b.onclick = () => { statOwn = b.dataset.o; renderMoney(); });
-  document.querySelectorAll('.st-span button').forEach(b => b.onclick = () => { statSpan = b.dataset.s; statOpenK.clear(); renderMoney(); });   // v3.37
   document.querySelectorAll('.st-span button').forEach(b => b.onclick = () => { statSpan = b.dataset.s; statOpenK.clear(); renderMoney(); });   // v3.37
   $('#money-acct').onclick = e => { if (homeClick(e)) return; const b = e.target.closest('.arow'); if (b) openAccount(db.accounts.find(a => a.id === b.dataset.id)); };
   $('#csv-file').onchange = e => { const inp = e.target, f = inp.files && inp.files[0]; if (f) readPicked(f, importAny, () => { inp.value = ''; }); };   // v3.12.3 讀完才清
