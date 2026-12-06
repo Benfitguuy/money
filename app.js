@@ -938,15 +938,70 @@ function xmasParts(net) {
   // 兩個人都戴聖誕帽（帽子畫在頭頂）
   const hat = `<g transform="translate(0,-52)"><path d="M-9 1 Q-8 -9 1 -14 Q6 -17 9 -11 Q4 -12 3 -8 Q9 -3 9 1Z" fill="#E24A4A" stroke="#B83232" stroke-width=".5" stroke-linejoin="round"/><ellipse cx="0" cy="1.2" rx="10" ry="2.8" fill="#fff" stroke="#E7ECF0" stroke-width=".4"/><circle cx="9" cy="-11" r="2.8" fill="#fff" stroke="#E7ECF0" stroke-width=".4"/></g>`;
   const SLEIGH = `<g class="xsleigh" pointer-events="none"><animateMotion dur="26s" begin="2s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.55;1" calcMode="linear" path="M-95 54 C40 22 230 20 475 48"/>
-      <g class="xs-bob"><g transform="scale(.82)">
-        <g transform="translate(78 0)"><g class="xdeer"><path d="M-9 -2 L-9 8 M-4 -2 L-4 8 M5 -2 L5 8 M10 -2 L10 8" stroke="#6B4A33" stroke-width="2" stroke-linecap="round"/><ellipse cx="0" cy="-5" rx="12" ry="6" fill="#A87A52"/><path d="M9 -8 Q15 -14 17 -12 L19 -9 Q14 -4 9 -3Z" fill="#A87A52"/><circle cx="18.5" cy="-10.5" r="3.6" fill="#B98A60"/><circle cx="21.4" cy="-9.6" r="1.7" fill="#FF4B4B"/><circle cx="19.4" cy="-11.6" r=".8" fill="#2E2A2A"/><path d="M16 -14 L14 -20 M14 -20 L11 -22 M14 -20 L16 -23 M19 -14 L21 -21 M21 -21 L18 -23 M21 -21 L24 -23" stroke="#6B4A33" stroke-width="1.2" fill="none" stroke-linecap="round"/><path d="M-11 -7 Q-14 -8 -13 -4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></g></g><g transform="translate(48 0)"><g class="xdeer"><path d="M-9 -2 L-9 8 M-4 -2 L-4 8 M5 -2 L5 8 M10 -2 L10 8" stroke="#6B4A33" stroke-width="2" stroke-linecap="round"/><ellipse cx="0" cy="-5" rx="12" ry="6" fill="#A87A52"/><path d="M9 -8 Q15 -14 17 -12 L19 -9 Q14 -4 9 -3Z" fill="#A87A52"/><circle cx="18.5" cy="-10.5" r="3.6" fill="#B98A60"/><circle cx="21.4" cy="-9.6" r="1.7" fill="#E8C27A"/><circle cx="19.4" cy="-11.6" r=".8" fill="#2E2A2A"/><path d="M16 -14 L14 -20 M14 -20 L11 -22 M14 -20 L16 -23 M19 -14 L21 -21 M21 -21 L18 -23 M21 -21 L24 -23" stroke="#6B4A33" stroke-width="1.2" fill="none" stroke-linecap="round"/><path d="M-11 -7 Q-14 -8 -13 -4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></g></g>
-        <path d="M62 -6 L40 -4 M32 -2 L8 6" stroke="#8B6B4A" stroke-width=".9" fill="none"/>
-        <g transform="translate(-18,2)"><path d="M-34 -3 Q-36 -18 -26 -20 L-24 -12 L22 -12 Q38 -10 34 4 Q22 10 -16 10 Q-30 10 -34 -3Z" fill="#D63C3C" stroke="#A92A2A" stroke-width=".8" stroke-linejoin="round"/><path d="M-30 -8 Q-27 -17 -24 -16" stroke="#FFD24D" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M-38 14 Q-36 8 -28 12 L26 12 Q40 12 42 4 Q43 14 30 16 L-28 16 Q-36 16 -38 14Z" fill="#E7B84A" stroke="#B88A24" stroke-width=".6" stroke-linejoin="round"/><path d="M-20 10 L-20 13 M0 10 L0 13 M18 10 L18 13" stroke="#B88A24" stroke-width="1.2"/>
-          <ellipse cx="-14" cy="-14" rx="9" ry="8" fill="#D63C3C" stroke="#A92A2A" stroke-width=".6"/><path d="M-6 -22 Q-2 -26 3 -22 L1 -14 Q-4 -12 -8 -14Z" fill="#B53232"/>
-          <circle cx="6" cy="-26" r="6.2" fill="#FBDCC8"/><path d="M0 -24 Q6 -17 13 -24 Q12 -16 6 -13 Q0 -16 0 -24Z" fill="#fff"/><circle cx="8.6" cy="-26.5" r=".9" fill="#2E2A2A"/><circle cx="6.8" cy="-24" r="1.1" fill="#F7A8A0"/>
-          <path d="M-0.5 -29 Q2 -38 12 -36 Q14 -32 12 -30 Q6 -33 -0.5 -29Z" fill="#E24A4A"/><circle cx="13" cy="-36" r="2.4" fill="#fff"/><rect x="-1" y="-30.6" width="14" height="3" rx="1.5" fill="#fff"/>
-          <path d="M-30 -14 Q-34 -26 -24 -26 Q-18 -26 -20 -16Z" fill="#B88A5A" stroke="#8B6B4A" stroke-width=".6"/><circle cx="-26" cy="-27" r="3" fill="#E85D5D"/><rect x="-27.5" y="-27" width="3" height="3.4" fill="#5BA7E8"/></g>
-      </g>
+      <g class="xs-bob"><!-- v3.36 羊毛氈風聖誕老人 --><g transform="translate(0,15) scale(.78)">
+  <!-- 麋鹿（往右跳） -->
+  <g transform="translate(74,-6)"><g class="xdeer">
+    <path d="M-10 2 Q-16 6 -20 3" stroke="#9C6B43" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+    <path d="M-6 3 Q-10 9 -15 9" stroke="#B07D50" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+    <path d="M7 3 Q13 7 17 4" stroke="#9C6B43" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+    <path d="M10 2 Q16 3 19 -1" stroke="#B07D50" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+    <circle cx="-20.5" cy="3" r="1.9" fill="#6B4A33"/><circle cx="-15.5" cy="9" r="1.9" fill="#6B4A33"/><circle cx="17.5" cy="4" r="1.9" fill="#6B4A33"/><circle cx="19.5" cy="-1.2" r="1.9" fill="#6B4A33"/>
+    <ellipse cx="0" cy="-2" rx="14" ry="8" fill="#D2A26F"/>
+    <ellipse cx="1" cy="1.5" rx="9" ry="3.6" fill="#F3E2CC"/>
+    <path d="M-13 -4 Q-19 -9 -16 -1Z" fill="#fff"/>
+    <path d="M-11 -2.5 Q0 -6.5 11 -3" stroke="#E8BC86" stroke-width=".7" stroke-dasharray="1.2 1.4" fill="none"/>
+    <path d="M6 -8 L8 -1" stroke="#C8323A" stroke-width="3.2" stroke-linecap="round"/><circle cx="8.4" cy="1" r="1.8" fill="#F2C24E" stroke="#C99A2E" stroke-width=".4"/>
+    <path d="M9 -6 Q13 -13 16 -14 L19 -11 Q15 -6 11 -2Z" fill="#D2A26F"/>
+    <g transform="translate(19,-16)">
+      <path d="M-2 -5 Q-5 -12 -9 -13 M-4.5 -10 Q-8 -9 -9 -6 M2 -5 Q4 -12 9 -14 M5 -11 Q8 -9 10 -10" stroke="#7A5134" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <ellipse cx="-5.5" cy="-3" rx="3.2" ry="1.7" fill="#C08E5C" transform="rotate(-25 -5.5 -3)"/>
+      <circle cx="0" cy="0" r="6.6" fill="#D9AB78"/>
+      <ellipse cx="4" cy="2.4" rx="4" ry="3" fill="#F3E2CC"/>
+      <circle cx="7.6" cy="1.6" r="2.3" fill="#E5353B"/><circle cx="7" cy="1" r=".7" fill="#fff" opacity=".8"/>
+      <path d="M-1.2 -1.6 Q0 -2.8 1.4 -1.6" stroke="#3A2A22" stroke-width=".9" fill="none" stroke-linecap="round"/>
+      <circle cx="-1.6" cy="1.8" r="1.3" fill="#F2A0A0" opacity=".85"/>
+    </g>
+  </g></g>
+  <!-- 韁繩 -->
+  <path d="M26 -14 Q44 -4 76 -10" stroke="#E6BD5C" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+  <!-- 禮物袋 -->
+  <g transform="translate(-30,-16)">
+    <path d="M-10 6 Q-13 -8 -4 -12 L6 -12 Q12 -6 9 6Z" fill="#C9965A"/>
+    <path d="M-7 3 Q-8 -6 -3 -9" stroke="#E5C08A" stroke-width=".8" stroke-dasharray="1.2 1.4" fill="none"/>
+    <rect x="-6" y="-19" width="8" height="8" rx="1.2" fill="#3E9A66"/><path d="M-2 -19 L-2 -11 M-6 -15 L2 -15" stroke="#F4D06F" stroke-width="1.2"/>
+    <rect x="1" y="-17" width="7" height="6" rx="1.2" fill="#E8495A"/><path d="M4.5 -17 L4.5 -11" stroke="#fff" stroke-width="1"/>
+    <path d="M-6 -12 Q-1 -9 6 -12" stroke="#C8323A" stroke-width="2" fill="none" stroke-linecap="round"/>
+  </g>
+  <!-- 雪橇 -->
+  <g>
+    <path d="M-40 -8 Q-44 -22 -34 -24 Q-30 -24 -30 -18 L22 -18 Q32 -18 31 -8 Q30 4 16 6 L-30 6 Q-40 5 -40 -8Z" fill="#D9473F"/>
+    <path d="M-36 -8 Q-38 -18 -33 -20 M-30 -14 L20 -14 Q27 -14 27 -8 Q26 1 15 2 L-30 2 Q-35 1 -36 -8" stroke="#F7C2B8" stroke-width=".8" stroke-dasharray="1.6 1.6" fill="none"/>
+    <path d="M-34 -22 Q-37 -14 -32 -12 Q-27 -11 -28 -16" stroke="#F0C45A" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <path d="M20 -18 Q34 -20 33 -10" stroke="#F0C45A" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <path d="M-26 6 L-26 11 M10 6 L10 11" stroke="#E2B04A" stroke-width="2" stroke-linecap="round"/>
+    <path d="M-42 11 L28 11 Q38 11 39 4 Q40 -1 36 -1 Q33 0 34 3 Q35 6 31 6" stroke="#E2B04A" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M-42 11 Q-47 11 -46 7" stroke="#E2B04A" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  </g>
+  <!-- 聖誕老人 -->
+  <g transform="translate(2,-20)">
+    <path d="M-14 4 Q-15 -12 -2 -14 Q12 -14 12 4Z" fill="#D9473F"/>
+    <path d="M-1 -12 L-1 4" stroke="#fff" stroke-width="2.6"/>
+    <path d="M-14 1 L12 1" stroke="#5A3A2A" stroke-width="2.4"/><rect x="-4" y="-1" width="5" height="4" rx=".8" fill="none" stroke="#F2C24E" stroke-width="1"/>
+    <path d="M6 -6 Q14 -6 22 4" stroke="#D9473F" stroke-width="4.2" fill="none" stroke-linecap="round"/><circle cx="22.5" cy="5" r="2.6" fill="#6E4A35"/>
+    <g transform="translate(0,-22) scale(1.18)">
+      <circle cx="0" cy="0" r="7.4" fill="#FAD6C2"/>
+      <path d="M-7.6 0 Q-10 8 -5 12 Q-2 15.5 0 14 Q2 15.5 5 12 Q10 8 7.6 0 Q4 4 0 3.5 Q-4 4 -7.6 0Z" fill="#fff"/>
+      <circle cx="-6" cy="7" r="3" fill="#fff"/><circle cx="6" cy="7" r="3" fill="#fff"/><circle cx="0" cy="11" r="3.2" fill="#fff"/>
+      <path d="M-4.6 2.6 Q-2 1 0 2.6 Q2 1 4.6 2.6 Q2 4.6 0 3.4 Q-2 4.6 -4.6 2.6Z" fill="#F1F1F1" stroke="#E3E3E3" stroke-width=".3"/>
+      <ellipse cx="0" cy="1" rx="1.6" ry="1.3" fill="#F2A08F"/>
+      <path d="M-3.8 -1.6 Q-2.6 -2.8 -1.4 -1.6 M1.4 -1.6 Q2.6 -2.8 3.8 -1.6" stroke="#3A2A22" stroke-width=".9" fill="none" stroke-linecap="round"/>
+      <circle cx="-5" cy="0.6" r="1.4" fill="#F4A3A0" opacity=".8"/><circle cx="5" cy="0.6" r="1.4" fill="#F4A3A0" opacity=".8"/>
+      <path d="M-7.4 -6.5 Q-6 -17 4 -17 Q11 -16 13 -8 Q10 -10 8 -8 Q4 -11 -7.4 -6.5Z" fill="#D9473F"/>
+      <circle cx="13.2" cy="-7" r="2.8" fill="#fff"/>
+      <rect x="-8.6" y="-8.4" width="17.2" height="4.2" rx="2.1" fill="#fff"/>
+    </g>
+  </g>
+</g>
       <g class="xtrail"><circle class="xl" style="animation-delay:-0.0s" cx="-70" cy="-3" r="1.80" fill="#FFE9A8"/><circle class="xl" style="animation-delay:-0.3s" cx="-83" cy="2" r="1.68" fill="#FFE9A8"/><circle class="xl" style="animation-delay:-0.6s" cx="-96" cy="7" r="1.56" fill="#FFE9A8"/><circle class="xl" style="animation-delay:-0.8999999999999999s" cx="-109" cy="-3" r="1.44" fill="#FFE9A8"/><circle class="xl" style="animation-delay:-1.2s" cx="-122" cy="2" r="1.32" fill="#FFE9A8"/><circle class="xl" style="animation-delay:-1.5s" cx="-135" cy="7" r="1.20" fill="#FFE9A8"/><circle class="xl" style="animation-delay:-1.7999999999999998s" cx="-148" cy="-3" r="1.08" fill="#FFE9A8"/></g></g></g>`;
   // 下雪：38 片，大小、速度、搖擺都不一樣（用固定算法排位置，不靠亂數，每次畫面一樣）
   let snow = ''; for (let i = 0; i < 38; i++) {
@@ -954,3 +1009,6 @@ function xmasParts(net) {
     snow += `<circle class="sf" style="--d:${d}s;--dl:${dl}s;--sw:${i % 2 ? 7 : -7}px" cx="${x}" cy="-6" r="${r}" fill="#fff" opacity="${o}"/>`; }
   return { on: true, land, trees: trs + tree + snowmen, ulu, hat, snow: SLEIGH + `<g class="xsnow" pointer-events="none">${snow}</g>` };
 }
+
+// v3.36 聖誕分頁
+try { if (xmasOn()) { document.body.classList.add('xmas-on'); const nv = document.querySelector('.mnav'); if (nv && !nv.querySelector('.xm-man')) nv.insertAdjacentHTML('afterbegin', '<span class="xm-man"></span>'); } } catch (e) { }
