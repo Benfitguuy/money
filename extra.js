@@ -956,6 +956,7 @@ function openExpense(x, pre) {
   const hadPhoto = !!(first && first.photo);
   if (grp) f.amount = first.inst.total;
   if (isNew) { f.cat = (catsOf('expense')[0] || {}).k; f.plan = defaultPlan(f.acct); f.cur = acur(f.acct); }
+  if (!isNew && first && first.auto && f.type === 'expense' && !f.plan) f.plan = defaultPlan(f.acct);   // v3.37.1 Sarah：待確認的自動記帳也帶預設回饋方案
   if (isNew) { f.own = 'home'; f.cat = catFor('home'); } else if (!f.own) f.own = catBiz(f.cat) ? 'biz' : 'home';
   f.splits.forEach(s => { if (!s.own) s.own = catBiz(s.cat) ? 'biz' : 'home'; });
   if (pre) { ['amount', 'date', 'note', 'acct'].forEach(k => { if (pre[k] != null && pre[k] !== '') f[k] = pre[k]; });   // v3.35.8 從「還款」切回來
