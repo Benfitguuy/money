@@ -327,7 +327,8 @@ async function syInbox() {
     const isIn = !!(raw || full) && AUTO_IN.test(raw || full);   // v3.30＋2026-12-04
     const g = isIn ? { cat: 'other_in', sub: '' } : autoCat(merchant);
     const tw = isTW ? autoTwAcct(r.card) : null;
-    db.expenses.push({ id, type: isIn ? 'income' : 'expense', amount, cat: g.cat, sub: g.sub, acct: tw ? tw.id : (autoAcct(r.card) || autoAcctText(raw || full)), ...(tw ? { cur: 'TWD', fxm: 'auto', ...(fxRateOf('TWD') ? { rate: fxRateOf('TWD') } : {}) } : {}), toAcct: '', plan: '', date, merchant: merchant2, note: '', raw: (raw || full) ? (raw || full).slice(0, 200) : '',   /* v3.37 Sarah：不要自動填備註（原文留在 raw，畫面不顯示） */ card: String(r.card || '').trim(), t: Date.parse(r.at) || Date.now(), by: r.by || 'shortcut', auto: true });
+    const acct37 = tw ? tw.id : (autoAcct(r.card) || autoAcctText(raw || full));   /* v3.37.1 */
+    db.expenses.push({ id, type: isIn ? 'income' : 'expense', amount, cat: g.cat, sub: g.sub, acct: acct37, ...(tw ? { cur: 'TWD', fxm: 'auto', ...(fxRateOf('TWD') ? { rate: fxRateOf('TWD') } : {}) } : {}), toAcct: '', plan: isIn ? '' : defaultPlan(acct37), date, merchant: merchant2, note: '', raw: (raw || full) ? (raw || full).slice(0, 200) : '',   /* v3.37 Sarah：不要自動填備註（原文留在 raw，畫面不顯示） */ card: String(r.card || '').trim(), t: Date.parse(r.at) || Date.now(), by: r.by || 'shortcut', auto: true });
     n++;
   }
   try { await sbRestT('wallet_inbox', 'DELETE', '?id=in.(' + rows.map(r => r.id).join(',') + ')', null, 'return=minimal'); } catch (e) { }
