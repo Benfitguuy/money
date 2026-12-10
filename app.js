@@ -788,7 +788,7 @@ function renderIsland(net) {
   const trees = net > 10000 ? 5 : net > 3000 ? 4 : net > 0 ? 3 : 2;     // 淨資產越多，島上的樹越多
   const T = [[104, 92], [262, 92], [306, 126], [66, 120], [232, 68]].slice(0, trees)
     .map(([x, y]) => `<g transform="translate(${x},${y})"><g class="tree"><rect x="-2.5" y="0" width="5" height="12" rx="2" fill="#8B6B4A"/><ellipse cx="0" cy="-4" rx="11" ry="14" fill="#7FB07A"/><ellipse cx="-3" cy="-8" rx="4" ry="5" fill="#9CC896" opacity=".8"/></g></g>`).join('');
-  return fitMarks(`<div class="island card${isNight() ? ' night' : ''}${XM.on ? ' xmas' : ''}"><svg viewBox="0 0 380 230" role="img" aria-label="我們的小島"><defs><radialGradient id="ragmask" cx="50%" cy="58%" r="55%"><stop offset="0" stop-color="#5E4232" stop-opacity=".95"/><stop offset=".6" stop-color="#7A5A48" stop-opacity=".6"/><stop offset="1" stop-color="#8A6A55" stop-opacity="0"/></radialGradient></defs>
+  return fitMarks(`<div class="island card${isNight() ? ' night' : ''}${XM.on ? ' xmas' : ''}${nyOn() ? ' ny' : ''}"><svg viewBox="0 0 380 230" role="img" aria-label="我們的小島"><defs><radialGradient id="ragmask" cx="50%" cy="58%" r="55%"><stop offset="0" stop-color="#5E4232" stop-opacity=".95"/><stop offset=".6" stop-color="#7A5A48" stop-opacity=".6"/><stop offset="1" stop-color="#8A6A55" stop-opacity="0"/></radialGradient></defs>
     <g class="cloud c1"><ellipse cx="60" cy="34" rx="26" ry="11" fill="#fff"/><ellipse cx="74" cy="27" rx="15" ry="11" fill="#fff"/></g>
     <g class="cloud c2"><ellipse cx="300" cy="26" rx="30" ry="12" fill="#fff"/><ellipse cx="316" cy="18" rx="17" ry="12" fill="#fff"/></g>
     ${isNight() ? MOON() : ''}<g class="isl-sun" transform="translate(${SUN_XY})"${isNight() ? ' display="none"' : ''}><g class="sun-rays">${[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(a => `<rect x="-1.3" y="-21" width="2.6" height="6" rx="1.3" fill="#FFD36E" transform="rotate(${a})"/>`).join('')}</g>
@@ -878,7 +878,7 @@ ${charDog()}</g></g></g>` : ''}
         <path transform="translate(-11,6) scale(.8)" d="M-5 0 Q-2.5 -3 0 0 Q2.5 -3 5 0" stroke="#5A4048" stroke-width="1.3" fill="none" stroke-linecap="round"><animate attributeName="d" values="M-5 1 Q-2.5 2 0 0 Q2.5 2 5 1;M-5 0 Q-2.5 -3 0 0 Q2.5 -3 5 0;M-5 1 Q-2.5 2 0 0 Q2.5 2 5 1" dur=".55s" repeatCount="indefinite"/></path></g>
         <animateMotion dur="30s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.6;1" calcMode="linear" path="M-30 52 C60 36 120 62 200 44 C270 30 330 50 420 36"/></g>
     </g>
-  ${XM.snow}</svg>
+  ${XM.snow}${nyParts()}</svg>
   <div class="isl-net"><span>${isSolo() ? '我的' : '我們的'}淨資產</span><b class="${net >= 0 ? 'pos' : 'neg'}">${isleOf().hide ? '' : money(net)}${ISL_TAS}</b><em class="${status[1]}">${status[0]}</em></div></div>`);
 }
 
@@ -1061,3 +1061,35 @@ function cnyParts(net) {
   return { on: false, land: '', trees: trs + string + fu + gifts + goat, ulu: '', hat: '', snow: `<g class="cny-sky" pointer-events="none">${SKY}${isNight() ? FW : ''}${pet}</g>` };
 }
 try { if (cnyOn()) { document.body.classList.add('cny-on'); document.body.classList.remove('xmas-on'); const nv = document.querySelector('.mnav'); if (nv) { nv.querySelectorAll('.xm-man').forEach(e => e.remove()); if (!nv.querySelector('.cny-fu')) nv.insertAdjacentHTML('afterbegin', '<span class="cny-fu"></span>'); } } } catch (e) { }
+
+// ---------- 跨年煙火小島（12/31、1/1 自動出現；網址 ?ny=1 強制開、?ny=0 強制關） ----------
+function nyOn() { const q = location.search; if (/[?&]ny=0/.test(q)) return false; if (/[?&]ny=1/.test(q)) return true;
+  const d = new Date(); return (d.getMonth() === 11 && d.getDate() === 31) || (d.getMonth() === 0 && d.getDate() === 1); }
+function nyParts() {
+  if (!nyOn()) return '';
+  const d = new Date(), yr = d.getMonth() === 11 ? d.getFullYear() + 1 : d.getFullYear();
+  // 注意：外層 g 要先寫 class，不然 fitMarks 會把它搬到陸地上
+  // 煙火：位置、大小、顏色、開始時間都固定（不靠亂數）
+  const FW = [[86, 58, 17, '#FF5A7A', '#FFD24D', 0], [292, 52, 16, '#6EC1FF', '#FFFFFF', -1.1], [28, 88, 10, '#FFD24D', '#FF9ED2', -2.2], [360, 64, 10, '#B98BFF', '#7BE08A', -0.6]];
+  const burst = ([x, y, r, c1, c2, dl], i) => {
+    let rays = '';
+    for (let k = 0; k < 12; k++) {
+      const a = k * Math.PI / 6 + (i % 2) * 0.26, cx = Math.cos(a), sy = Math.sin(a);
+      const c = k % 2 ? c2 : c1;
+      rays += `<line x1="${(cx * r * .3).toFixed(1)}" y1="${(sy * r * .3).toFixed(1)}" x2="${(cx * r).toFixed(1)}" y2="${(sy * r).toFixed(1)}" stroke="${c}" stroke-width="1.6" stroke-linecap="round"/>`
+            + `<circle cx="${(cx * r * 1.15).toFixed(1)}" cy="${(sy * r * 1.15).toFixed(1)}" r="1.5" fill="${c}"/>`;
+    }
+    return `<g class="ny-b" transform="translate(${x},${y})"><line class="ny-rk" style="--dl:${dl}s" x1="0" y1="0" x2="0" y2="7" stroke="#FFE9A8" stroke-width="1.6" stroke-linecap="round"/>`
+         + `<g class="ny-fw" style="--dl:${dl}s"><circle r="${(r * .22).toFixed(1)}" fill="#FFF8DC"/>${rays}</g></g>`;
+  };
+  // 小亮片（一閃一閃）
+  let sp = ''; for (let i = 0; i < 16; i++) {
+    const x = 20 + (i * 83 % 340), y = 10 + (i * 47 % 100), c = ['#FFD24D', '#FF9ED2', '#6EC1FF', '#FFFFFF'][i % 4];
+    sp += `<circle class="ny-sp" style="animation-delay:${(-(i * 37 % 30) / 10).toFixed(1)}s" cx="${x}" cy="${y}" r="1.2" fill="${c}"/>`; }
+  // 中間的字：2027 ＋ Happy New Year 新年快樂
+  const txt = `<g class="ny-txt" transform="translate(190,30)">
+      <rect x="-74" y="-22" width="148" height="44" rx="14" fill="#FFFFFF" opacity=".82"/>
+      <text x="0" y="-1" text-anchor="middle" font-size="21" font-weight="900" fill="#E8A21C" stroke="#B8282B" stroke-width=".6" letter-spacing="1">🎉 ${yr} 🎉</text>
+      <text x="0" y="15" text-anchor="middle" font-size="10.5" font-weight="800" fill="#C2413F">Happy New Year 新年快樂</text></g>`;
+  return `<g class="ny-sky" pointer-events="none">${sp}${FW.map(burst).join('')}${txt}</g>`;
+}
