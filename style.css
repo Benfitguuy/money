@@ -838,3 +838,7 @@ body.cny-on .mnav .cny-fu{position:absolute;left:4px;top:-22px;width:24px;height
 @keyframes nysp{0%,100%{opacity:.15}50%{opacity:1}}
 .ny-txt{animation:nytxt 2.6s ease-in-out infinite}
 @keyframes nytxt{50%{translate:0 -2px}}
+
+/* v3.40 保單卡片久按：不要跳出 iPhone 的選字／預覽，按住時微微縮小 */
+#money-ins .pcard{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:transform .15s}
+#money-ins .pcard.pressing{transform:scale(.97)}
