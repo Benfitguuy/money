@@ -144,8 +144,8 @@ function planValue(p, amount) {
   if (p.kind === 'cash') return amount * (p.rate || 0) / 100;
   return p.mode === 'mpd' ? amount * (p.mpd || 0) : (p.per ? amount / p.per : 0);     // mpd：每 1 元 X 哩；per：每 X 元 1 哩
 }
-function cardRebate(a) {                          // 本期預估回饋（依每筆記帳時套用的方案）
-  const [s, e] = cardPeriod(a);
+function cardRebate(a, per) {                     // 本期預估回饋（依每筆記帳時套用的方案）；v3.41 per＝[s, e] 可指定期間
+  const [s, e] = per || cardPeriod(a);
   const today = ymd(new Date());
   const rows = db.expenses.filter(x => txType(x) === 'expense' && x.acct === a.id && x.date >= s && x.date <= e && x.date <= today);
   const by = {}; let none = 0;
@@ -463,7 +463,8 @@ function editPlan(a, p, back) {
       <div class="inl" id="q-perbox"><span>每花 A$</span><input id="q-per" type="number" inputmode="decimal" step="0.01" value="${v.per}" placeholder="2.5"><span>累積 1 哩</span></div>
       <div class="inl" id="q-mpdbox"><span>每 A$1 累積</span><input id="q-mpd" type="number" inputmode="decimal" step="0.01" value="${v.mpd || ''}" placeholder="0.4"><span>哩</span></div>
       <p class="hint">例如「每 A$2.5 一哩」選左邊填 2.5；「每 A$1 = 0.4 哩」選右邊填 0.4（兩個其實一樣）。</p>
-      <label>里程存到哪個航空點數</label><select id="q-prog">${progOptions(v.prog, PTS().length ? '先不選' : '（還沒有，先到「點數」頁新增）')}</select></div>
+      <label>里程存到哪個航空點數</label><select id="q-prog">${progOptions(v.prog, PTS().length ? '先不選' : '（還沒有，先到「點數」頁新增）')}</select>
+      <p class="hint">選好之後，每次按「💳 繳款」會自動把那一期的預估里程存進去。</p></div>
     <label class="check"><input type="checkbox" id="q-capon"${v.cap ? ' checked' : ''}> 每期回饋上限</label>
     <div id="q-capbox"><div class="inl"><input id="q-cap" type="number" inputmode="decimal" step="0.01" value="${v.cap}" placeholder="上限"><span id="q-capu"></span></div></div>
     <label class="check"><input type="checkbox" id="q-def"${v.isDefault ? ' checked' : ''}> 設為預設方案</label>
