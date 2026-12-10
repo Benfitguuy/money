@@ -810,3 +810,21 @@ body.xmas-on .mnav::before{left:12px}
 .lm-12{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:15px}
 .lm-bar>button{font-size:14px;color:#5E8B6B;font-weight:700}
 .lm-12 input{width:22px;height:22px;margin:0;accent-color:#6E9478}
+
+/* v-cny 過年款 */
+.cl-sw{animation:clsw 2.6s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 0}
+@keyframes clsw{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+.cl-goat{animation:clgoat 3s ease-in-out infinite}@keyframes clgoat{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
+.cfw{animation:cfw 3.9s ease-out infinite;transform-box:fill-box;transform-origin:center;opacity:0}
+@keyframes cfw{0%{opacity:0;transform:scale(.1)}8%{opacity:1}35%{opacity:1;transform:scale(1)}55%,100%{opacity:0;transform:scale(1.15)}}
+.csky{animation:csky 22s linear infinite}
+@keyframes csky{0%{transform:translate(0,0);opacity:0}8%{opacity:1}50%{transform:translate(10px,-140px)}90%{opacity:.9}100%{transform:translate(-6px,-270px);opacity:0}}
+body.cny-on .mnav{background:linear-gradient(180deg,#FFF8EC,#FFEFE0);overflow:visible;border:1.5px solid #F0C96A}
+body.cny-on .mnav button{font-weight:800;position:relative}
+body.cny-on .mnav button:nth-child(odd){color:#C8282E}
+body.cny-on .mnav button:nth-child(even){color:#B07A12}
+body.cny-on .mnav button.on{color:#B81F25}
+body.cny-on .mnav button.on::before{content:"";position:absolute;top:-17px;left:50%;margin-left:-8px;width:16px;height:22px;pointer-events:none;z-index:3;transform-origin:50% 0;animation:clsw 2.6s ease-in-out infinite;
+  background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 22'><path d='M8 0 V3' stroke='%23B8862B' stroke-width='.9'/><rect x='5' y='2.6' width='6' height='1.8' rx='.6' fill='%23E2B04A'/><ellipse cx='8' cy='10' rx='6.6' ry='5.8' fill='%23E23B3B'/><path d='M5 4.8 Q3.2 10 5 15.2 M8 4.2 V15.8 M11 4.8 Q12.8 10 11 15.2' stroke='%23B82828' stroke-width='.6' fill='none'/><rect x='5' y='15.4' width='6' height='1.8' rx='.6' fill='%23E2B04A'/><path d='M6.8 17.2 V21 M8 17.2 V22 M9.2 17.2 V21' stroke='%23F2C24E' stroke-width='.8' stroke-linecap='round'/></svg>") center/contain no-repeat}
+body.cny-on .mnav .cny-fu{position:absolute;left:4px;top:-22px;width:24px;height:24px;pointer-events:none;z-index:1;transform-origin:50% 0;animation:clsw 3.2s ease-in-out infinite;
+  background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect x='5' y='5' width='14' height='14' rx='1.6' fill='%23E23B3B' stroke='%23F2C24E' stroke-width='1.2' transform='rotate(45 12 12)'/><text x='12' y='16.4' font-size='11' font-weight='900' fill='%23FFD84D' text-anchor='middle'>福</text></svg>") center/contain no-repeat}
