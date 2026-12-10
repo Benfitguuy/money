@@ -909,6 +909,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 function xmasOn() { const q = location.search; if (/[?&]xmas=0/.test(q)) return false; if (/[?&]xmas=1/.test(q)) return true;
   const d = new Date(); return d.getMonth() === 11 && d.getDate() <= 26; }
 function xmasParts(net) {
+  if (typeof cnyOn === 'function' && cnyOn()) return cnyParts(net);
   if (!xmasOn()) return { on: false, land: '', trees: '', ulu: '', hat: '', snow: '' };
   const trees = net > 10000 ? 5 : net > 3000 ? 4 : net > 0 ? 3 : 2;
   const TP = [[104, 92], [262, 92], [306, 126], [66, 120], [232, 68]].slice(0, trees);
@@ -1016,3 +1017,47 @@ function xmasParts(net) {
 
 // v3.36 聖誕分頁
 try { if (xmasOn()) { document.body.classList.add('xmas-on'); const nv = document.querySelector('.mnav'); if (nv && !nv.querySelector('.xm-man')) nv.insertAdjacentHTML('afterbegin', '<span class="xm-man"></span>'); } } catch (e) { }
+
+// ---------- v-cny 過年款（除夕前一週～元宵節自動出現；網址 ?cny=1 強制開、?cny=0 強制關） ----------
+function cnyOn() {   // 用 function，不用 const：小島比這段程式先畫
+  const CNY_DAYS = { 2027: '2027-02-06', 2028: '2028-01-26', 2029: '2029-02-13', 2030: '2030-02-03', 2031: '2031-01-23' };   // 農曆初一（lunardate 算的）
+  const q = location.search; if (/[?&]cny=0/.test(q)) return false; if (/[?&]cny=1/.test(q)) return true;
+  const d = new Date(), s = CNY_DAYS[d.getFullYear()]; if (!s) return false;
+  const [y, m, dd] = s.split('-').map(Number), ny = new Date(y, m - 1, dd), t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diff = Math.round((t - ny) / 864e5); return diff >= -5 && diff <= 9; }   // 12/10 14:29 Sarah：2027 年 2/1～2/15（初一前 5 天～初十）
+function cnyLantern(s = 1, dl = 0) {   // 一個會輕輕晃的小紅燈籠（原點＝吊繩頂端）
+  return `<g class="cl-sw" style="animation-delay:${dl}s"><g transform="scale(${s})"><path d="M0 0 V4" stroke="#B8862B" stroke-width=".8"/>
+    <rect x="-3" y="3.6" width="6" height="1.6" rx=".5" fill="#E2B04A"/><ellipse cx="0" cy="10" rx="6.2" ry="5.4" fill="#E23B3B"/>
+    <path d="M-3 5.6 Q-4.6 10 -3 14.4 M0 4.8 V15.2 M3 5.6 Q4.6 10 3 14.4" stroke="#B82828" stroke-width=".6" fill="none"/>
+    <ellipse cx="-2.2" cy="8" rx="1.4" ry="2.2" fill="#FF8A80" opacity=".7"/><rect x="-3" y="14.8" width="6" height="1.6" rx=".5" fill="#E2B04A"/>
+    <path d="M-1.2 16.4 V20 M0 16.4 V21 M1.2 16.4 V20" stroke="#F2C24E" stroke-width=".7" stroke-linecap="round"/></g></g>`; }
+function cnyParts(net) {
+  const P = { str: [212,196], fu: [318,142], goat: [282,170], env: [132,182] }, at = ([x, y]) => `translate(${x},${y})`;   // 逗號＝會被 fitMarks 貼到島上
+  const trees = net > 10000 ? 5 : net > 3000 ? 4 : net > 0 ? 3 : 2;
+  const TP = [[104, 92], [262, 92], [306, 126], [66, 120], [232, 68]].slice(0, trees);
+  // 每棵樹掛一個小燈籠（外層座標跟樹一樣，才會跟樹一起被貼到島上）
+  const trs = TP.map(([x, y], i) => `<g transform="translate(${x},${y})"><g transform="translate(6 -10)">${cnyLantern(.95, i * -.5)}</g></g>`).join('');
+  // 一串燈籠（兩根竹竿中間拉一條繩）
+  const string = `<g transform="${at(P.str)}"><g transform="translate(0 -30)"><path d="M0 0 V30 M48 0 V30" stroke="#9C7A52" stroke-width="2" stroke-linecap="round"/>
+    <path d="M0 1 Q24 10 48 1" stroke="#B8862B" stroke-width="1" fill="none"/>
+    <g transform="translate(10 4.6)">${cnyLantern(.85, 0)}</g><g transform="translate(24 6)">${cnyLantern(.95, -.4)}</g><g transform="translate(38 4.6)">${cnyLantern(.85, -.8)}</g></g></g>`;
+  // 倒福斗方（插在竿子上）
+  const fu = `<g transform="${at(P.fu)}"><g transform="scale(1.35)"><ellipse cx="0" cy="0" rx="7" ry="2" fill="#000" opacity=".1"/><path d="M0 -14 V0" stroke="#9C7A52" stroke-width="1.4" stroke-linecap="round"/>
+    <g class="cl-sw" style="animation-delay:-1.2s"><rect x="-8" y="-30" width="16" height="16" rx="1.6" fill="#E23B3B" stroke="#F2C24E" stroke-width="1" transform="rotate(45 0 -22)"/>
+    <text x="0" y="-18" font-size="11" font-weight="900" fill="#FFD84D" text-anchor="middle" transform="rotate(180 0 -22)">福</text></g></g></g>`;
+  // 地上兩個紅包
+  const gifts = `<g transform="${at(P.env)}"><g transform="scale(1.4)"><rect x="-6" y="-9" width="8" height="10" rx="1.2" fill="#E23B3B"/><path d="M-6 -6 Q-2 -3 2 -6" stroke="#B82828" stroke-width=".6" fill="none"/><circle cx="-2" cy="-4.6" r="1.4" fill="#F2C24E"/>
+    <g transform="translate(5 -1) rotate(14)"><rect x="-3.5" y="-8" width="7" height="9" rx="1.1" fill="#F04E4E"/><path d="M-3.5 -5.4 Q0 -2.8 3.5 -5.4" stroke="#B82828" stroke-width=".6" fill="none"/><circle cx="0" cy="-4" r="1.2" fill="#F2C24E"/></g></g></g>`;
+  const goat = '';   // 12/10 14:31 Sarah：「那個羊不要」
+  // 天空（座標用空格＝不會被貼到島上）：煙火三個輪流開（只有晚上）＋天燈往上飄＋梅花瓣飄落
+  const FW = [[96, 44, '#FFD84D', 0], [196, 24, '#FF6B6B', -1.3], [262, 54, '#FF9ED2', -2.6]].map(([x, y, c, dl]) =>
+    `<g transform="translate(${x} ${y})"><g class="cfw" style="animation-delay:${dl}s">${Array.from({ length: 12 }, (_, k) => `<path d="M0 -4 L0 -16" transform="rotate(${k * 30})" stroke="${c}" stroke-width="2" stroke-linecap="round"/><circle cx="0" cy="-19" r="1.6" fill="${c}" transform="rotate(${k * 30 + 15})"/>`).join('')}<circle r="2.4" fill="#FFF6C8"/></g></g>`).join('');
+  const SKY = [[30, 0, 1.2], [140, -6, 1], [236, -12, 1.3], [350, -3, 1.1]].map(([x, dl, s]) =>
+    `<g transform="translate(${x} 250)"><g class="csky" style="animation-delay:${dl}s"><g transform="scale(${s})"><path d="M-6 -10 Q-7 0 -4 6 L4 6 Q7 0 6 -10 Q0 -13 -6 -10Z" fill="#FFB25A"/><path d="M-4 -9 Q-4.6 0 -2.6 5 M4 -9 Q4.6 0 2.6 5" stroke="#F08A2E" stroke-width=".6" fill="none" opacity=".6"/>
+      <ellipse cx="0" cy="3" rx="2.6" ry="2" fill="#FFF3B0"/><text x="0" y="-1" font-size="5" font-weight="900" fill="#C8282E" text-anchor="middle">福</text></g></g></g>`).join('');
+  let pet = ''; for (let i = 0; i < 18; i++) {
+    const x = (i * 83 % 380) + (i % 3) * 4, d = (8 + (i * 53 % 50) / 10).toFixed(1), dl = (-(i * 31 % 100) / 10).toFixed(1), c = ['#F6A6B8', '#FFFFFF', '#F7B9C4', '#FFD84D'][i % 4];
+    pet += `<g class="sf" style="--d:${d}s;--dl:${dl}s;--sw:${i % 2 ? 9 : -9}px"><ellipse cx="${x}" cy="-6" rx="2.2" ry="1.4" fill="${c}" opacity=".9" transform="rotate(${i * 40} ${x} -6)"/></g>`; }
+  return { on: false, land: '', trees: trs + string + fu + gifts + goat, ulu: '', hat: '', snow: `<g class="cny-sky" pointer-events="none">${SKY}${isNight() ? FW : ''}${pet}</g>` };
+}
+try { if (cnyOn()) { document.body.classList.add('cny-on'); document.body.classList.remove('xmas-on'); const nv = document.querySelector('.mnav'); if (nv) { nv.querySelectorAll('.xm-man').forEach(e => e.remove()); if (!nv.querySelector('.cny-fu')) nv.insertAdjacentHTML('afterbegin', '<span class="cny-fu"></span>'); } } } catch (e) { }
