@@ -67,7 +67,14 @@ function expensePointsHint(f) {          // 記錄時：這筆會累積哪些點
 const pts = n => num1(n) + ' 點';
 const freqName = k => (FREQ.find(f => f[0] === k) || FREQ[2])[1];
 const insPer = i => (i.premium || 0) + (i.riders || []).reduce((s, r) => s + (r.premium || 0), 0);   // 每期保費＝主約＋附約
-const insYear = i => (FREQ.find(z => z[0] === i.freq) || FREQ[2])[2] * insPer(i);
+// v3.40 澳洲政府 Rebate：reb＝{ pct, mode: 'before'（填的是原價，App 扣）| 'after'（填的已經扣好） }
+const REB_TIERS = [['24.118', 'Base'], ['16.079', 'Tier 1'], ['8.038', 'Tier 2']];
+const insReb = i => { const r = i.reb || {}, pct = parseFloat(r.pct) || 0, per = insPer(i);
+  if (!(pct > 0 && pct < 100)) return { full: per, save: 0, pay: per, pct: 0 };
+  const full = r.mode === 'after' ? per / (1 - pct / 100) : per, pay = r.mode === 'after' ? per : per * (1 - pct / 100);
+  return { full, save: full - pay, pay, pct }; };
+const insPay = i => insReb(i).pay;                       // 每期實際要繳（扣完 Rebate）
+const insYear = i => (FREQ.find(z => z[0] === i.freq) || FREQ[2])[2] * insPay(i);
 const addMonths = (s, m) => { const d = parseYmd(s); return ymd(new Date(d.getFullYear(), d.getMonth() + m, d.getDate())); };
 const progOptions = (cur, none = '不存入') => `<option value="">${none}</option>` +
   PTS().map(p => `<option value="${p.id}"${p.id === cur ? ' selected' : ''}>${esc(p.airline)}</option>`).join('');
@@ -223,17 +230,20 @@ function editLog(p, l, sign0 = 1, fromList = false) {
 }
 
 // ---------- 保險頁 ----------
+const rebBox = v => { const r = insReb(v); if (!r.pct) return '';
+  return `<div class="ptotal"><span>原價</span><b>${money(r.full)}</b></div><div class="ptotal"><span>Rebate ${r.pct}% 省</span><b class="pos">－${money(r.save)}</b></div><div class="ptotal"><span>每期實際要繳</span><b>${money(r.pay)}</b></div>`; };
 function renderIns() {
   const all = INS().slice().sort((a, b) => (a.start || '') < (b.start || '') ? 1 : -1);
   const list = all.filter(i => !i.ended), done = all.filter(i => i.ended);       // v2.5 已結束的不算保費、放最下面
   const year = list.reduce((s, i) => s + insYear(i), 0);
   let h = `<div class="card"><div class="mgrid2"><div><span>每年保費合計</span><b>${money(year)}</b></div><div><span>平均每月</span><b>${money(year / 12)}</b></div></div>
-    <p class="hint">${list.length} 張有效保單（主約＋附約一起算）${done.length ? `・${done.length} 張已結束不算` : ''}</p></div>`;
+    <p class="hint">${list.length} 張有效保單（主約＋附約一起算，有 Rebate 的算扣完的）${done.length ? `・${done.length} 張已結束不算` : ''}</p></div>`;
   const card = i => {
     const pr = i.promo || {}, due = pr.points && i.start && pr.months ? addMonths(i.start, +pr.months) : '';
     const promo = pr.points ? (pr.logId ? `<em class="tag ok">✈️ ${num1(pr.points)} 點已存入</em>` : `<em class="tag">✈️ ${due ? due + ' 可得' : '可得'} ${num1(pr.points)} 點</em>`) : '';
     return `<button class="pcard" data-ins="${i.id}"><span class="pc-top"><span class="pc-ic">🛡️</span><span class="pc-n">${esc(i.name)}<small>${[i.company, i.insured && '被保險人 ' + i.insured].filter(Boolean).map(esc).join('・')}</small></span><span class="chev">›</span></span>
-      <span class="pc-row"><b>${money(insPer(i))}</b><small>／${freqName(i.freq)}${(i.riders || []).length ? `（含附約 ${i.riders.length} 個）` : ''}</small><span class="sp"></span><small>${i.ended ? `<em class="tag">已結束${i.endDate ? ' ' + i.endDate : ''}</em>` : i.start ? i.start + ' 開始' : ''}</small></span>
+      <span class="pc-row"><b>${money(insPay(i))}</b><small>／${freqName(i.freq)}${(i.riders || []).length ? `（含附約 ${i.riders.length} 個）` : ''}</small><span class="sp"></span><small>${i.ended ? `<em class="tag">已結束${i.endDate ? ' ' + i.endDate : ''}</em>` : i.start ? i.start + ' 開始' : ''}</small></span>
+      ${insReb(i).pct ? `<span class="pc-row"><small>原價 ${money(insReb(i).full)}・Rebate ${insReb(i).pct}% 省 ${money(insReb(i).save)}</small></span>` : ''}
       ${promo || pr.weeks ? `<span class="pc-row">${promo}${pr.weeks ? `<em class="tag">🎁 ${pr.weeks} 週免費</em>` : ''}</span>` : ''}</button>`;
   };
   h += list.map(card).join('');
@@ -241,12 +251,36 @@ function renderIns() {
   else if (!list.length) h += '<p class="empty">目前沒有有效的保單。</p>';
   if (done.length) h += `<div class="sec">已結束</div><div class="ins-ended">${done.map(card).join('')}</div>`;
   $('#money-ins').innerHTML = h;
-  $('#money-ins').querySelectorAll('[data-ins]').forEach(b => b.onclick = () => editIns(INS().find(z => z.id === b.dataset.ins)));
+  $('#money-ins').querySelectorAll('[data-ins]').forEach(b => {          // v3.40 點＝編輯；久按 0.5 秒＝選單（編輯／複製／刪除）
+    const ins = () => INS().find(z => z.id === b.dataset.ins); let tm = null, sx = 0, sy = 0, held = false;
+    const cancel = () => { clearTimeout(tm); tm = null; b.classList.remove('pressing'); };
+    b.addEventListener('touchstart', e => { held = false; sx = e.touches[0].clientX; sy = e.touches[0].clientY; b.classList.add('pressing');
+      tm = setTimeout(() => { held = true; cancel(); if (navigator.vibrate) navigator.vibrate(15); insMenu(ins()); }, 500); }, { passive: true });
+    b.addEventListener('touchmove', e => { if (Math.abs(e.touches[0].clientX - sx) > 8 || Math.abs(e.touches[0].clientY - sy) > 8) cancel(); }, { passive: true });
+    b.addEventListener('touchend', e => { if (held) e.preventDefault(); cancel(); }); b.addEventListener('touchcancel', cancel);   // 久按放開不要再「點」到選單後面
+    b.addEventListener('contextmenu', e => { e.preventDefault(); if (!held) { held = true; cancel(); insMenu(ins()); } });
+    b.onclick = e => { if (held) { held = false; e.preventDefault(); return; } editIns(ins()); };
+  });
 }
-function editIns(src) {
+function insMenu(i) {                    // v3.40 久按保單跳出的選單
+  if (!i) return;
+  openSheet(`<div class="shead"><span></span><b>${esc(i.name)}</b><span></span></div>
+    <p class="hint" style="text-align:center">${[i.company, i.insured && '被保險人 ' + i.insured].filter(Boolean).map(esc).join('・')}</p>
+    <div class="btns"><button id="im-edit" type="button">✏️ 編輯</button></div>
+    <div class="btns"><button id="im-copy" type="button">📋 複製</button></div>
+    <div class="btns"><button class="danger" id="im-del" type="button">🗑 刪除</button></div>
+    <div class="btns"><button id="im-x" type="button">取消</button></div>`);
+  $('#im-x').onclick = () => closeSheet();
+  $('#im-edit').onclick = () => { closeSheet(); editIns(i); };
+  $('#im-copy').onclick = () => { const c = JSON.parse(JSON.stringify(i)); delete c.id; c.promo = Object.assign({}, c.promo, { logId: '' });
+    closeSheet(); editIns(null, c); toast('複製好了，改完按「儲存」'); };
+  $('#im-del').onclick = () => { if (!confirmDel('刪除保單（存入的點數紀錄也會一起拿掉），確定嗎？')) return;
+    syncPointLog(['ins', i.id], 0, '', {}); db.ins = INS().filter(z => z !== i); save(); closeSheet(); renderMoney(); toast('已刪除'); };
+}
+function editIns(src, preset) {
   const isNew = !src;
-  const v = JSON.parse(JSON.stringify(src || { name: '', company: '', insured: '', premium: '', freq: 'month', riders: [], start: ymd(new Date()), promo: {}, note: '' }));
-  v.promo = v.promo || {}; v.riders = v.riders || [];
+  const v = JSON.parse(JSON.stringify(src || preset || { name: '', company: '', insured: '', premium: '', freq: 'month', riders: [], start: ymd(new Date()), promo: {}, note: '' }));
+  v.promo = v.promo || {}; v.riders = v.riders || []; v.reb = v.reb || { pct: '', mode: 'before' };
   const read = () => {            // 把畫面上填的先收起來（新增附約時要重畫）
     if (!$('#i-name')) return;
     Object.assign(v, { name: $('#i-name').value.trim(), company: $('#i-co').value.trim(), insured: $('#i-who').value.trim(),
@@ -254,10 +288,11 @@ function editIns(src) {
     v.riders = [...$('#sheet').querySelectorAll('.rider')].map(r => ({ name: r.querySelector('.r-n').value.trim(), premium: parseFloat(r.querySelector('.r-p').value) || '' }));
     Object.assign(v.promo, { months: parseFloat($('#i-pm').value) || '', points: parseFloat($('#i-pp').value) || '', prog: $('#i-pg').value,
       weeks: parseFloat($('#i-pw').value) || '', text: $('#i-pt').value.trim() });
+    if ($('#i-rpct')) v.reb.pct = parseFloat($('#i-rpct').value) || '';
   };
   const draw = () => {
     const pr = v.promo, due = pr.points && v.start && pr.months ? addMonths(v.start, +pr.months) : '';
-    openSheet(`<div class="shead"><button class="txt" id="i-cancel">取消</button><b>${isNew ? '新增保單' : '修改保單'}</b><button class="txt strong" id="i-save">儲存</button></div>
+    openSheet(`<div class="shead"><button class="txt" id="i-cancel">取消</button><b>${isNew ? (preset ? '複製保單' : '新增保單') : '修改保單'}</b><button class="txt strong" id="i-save">儲存</button></div>
       <div class="fsec">保單狀態</div>
       <div class="seg seg2" id="i-state"><button type="button" data-e="0" class="${v.ended ? '' : 'on'}">✅ 有效中</button><button type="button" data-e="1" class="${v.ended ? 'on' : ''}">⏹ 已結束</button></div>
       ${v.ended ? `<label>結束日期 <span class="opt-tag">可不填</span></label><input id="i-end" type="date" value="${v.endDate || ''}"><p class="hint">已結束的保單不算進每年保費合計，會放在保險頁最下面。</p>` : ''}
@@ -273,6 +308,12 @@ function editIns(src) {
       ${v.riders.map((r, n) => `<div class="rider"><input class="r-n" value="${esc(r.name)}" placeholder="附約名稱"><input class="r-p" type="number" inputmode="decimal" step="0.01" value="${r.premium}" placeholder="保費"><button type="button" class="r-x" data-n="${n}" aria-label="刪除附約">✕</button></div>`).join('')
         || '<p class="hint" style="margin-top:0">沒有附約就不用填。附約保費跟主約一樣的繳費方式。</p>'}
       <div class="ptotal"><span>每期保費合計（主約＋附約）</span><b id="i-total">${money(insPer(v))}</b></div>
+      <div class="fsec">澳洲政府 Rebate</div>
+      <div class="seg" id="i-rtier"><button type="button" data-p="" class="${v.reb.pct ? '' : 'on'}">不用</button>${REB_TIERS.map(([p, n]) => `<button type="button" data-p="${p}" class="${String(v.reb.pct) === p ? 'on' : ''}">${n}<br><small>${p}%</small></button>`).join('')}<button type="button" data-p="custom" class="${v.reb.pct && !REB_TIERS.some(t => t[0] === String(v.reb.pct)) ? 'on' : ''}">自己填</button></div>
+      ${v.reb.pct !== '' || v.reb.custom ? `<div class="inl"><span>Rebate</span><input id="i-rpct" type="number" inputmode="decimal" step="0.001" value="${v.reb.pct}"><span>%</span></div>
+      <label>上面填的保費是</label><div class="seg seg2" id="i-rmode"><button type="button" data-m="before" class="${v.reb.mode !== 'after' ? 'on' : ''}">還沒扣 Rebate（原價）</button><button type="button" data-m="after" class="${v.reb.mode === 'after' ? 'on' : ''}">已經扣好了</button></div>
+      <div id="i-rbox">${rebBox(v)}</div>` : ''}
+      <p class="hint">65 歲以下的 Rebate（2026/4/1～2027/3/31）：Base＝單身年收 $105,000 以下／家庭 $210,000 以下；Tier 1＝單身 $105,001～123,000／家庭 $210,001～246,000；Tier 2＝單身 $123,001～164,000／家庭 $246,001～328,000；再高就沒有。</p>
       <div class="fsec">保險活動</div>
       <div class="inl"><span>保滿</span><input id="i-pm" type="number" inputmode="decimal" value="${pr.months || ''}" placeholder="12"><span>個月，可得</span><input id="i-pp" type="number" inputmode="decimal" value="${pr.points || ''}" placeholder="點數"><span>點</span></div>
       <label>點數存到</label><select id="i-pg">${progOptions(pr.prog, PTS().length ? '先不選' : '（還沒有航空點數，先到「點數」頁新增）')}</select>
@@ -286,8 +327,14 @@ function editIns(src) {
     $('#i-freq').onclick = e => { const b = e.target.closest('button'); if (!b) return; v.freq = b.dataset.f;
       $('#i-freq').querySelectorAll('button').forEach(z => z.classList.toggle('on', z === b)); };
     $('#i-addr').onclick = () => { read(); v.riders.push({ name: '', premium: '' }); draw(); };
+    $('#i-rtier').onclick = e => { const b = e.target.closest('button'); if (!b) return; read();
+      if (b.dataset.p === 'custom') { v.reb.custom = 1; if (REB_TIERS.some(t => t[0] === String(v.reb.pct))) v.reb.pct = ''; }
+      else { v.reb.custom = 0; v.reb.pct = b.dataset.p ? +b.dataset.p : ''; } draw(); };
+    if ($('#i-rmode')) $('#i-rmode').onclick = e => { const b = e.target.closest('button'); if (!b) return; read(); v.reb.mode = b.dataset.m; draw(); };
+
     $('#i-state').onclick = e => { const b = e.target.closest('button'); if (!b) return; read(); v.ended = b.dataset.e === '1'; if (v.ended && !v.endDate) v.endDate = ymd(new Date()); draw(); };
-    $('#sheet').oninput = e => { if (e.target.id === 'i-prem' || e.target.classList.contains('r-p')) { read(); $('#i-total').textContent = money(insPer(v)); } };
+    $('#sheet').oninput = e => { if (e.target.id === 'i-prem' || e.target.classList.contains('r-p')) { read(); $('#i-total').textContent = money(insPer(v)); }
+      if (['i-prem', 'i-rpct'].includes(e.target.id) || e.target.classList.contains('r-p')) { read(); if ($('#i-rbox')) $('#i-rbox').innerHTML = rebBox(v); } };
     $('#sheet').querySelectorAll('.r-x').forEach(b => b.onclick = () => { read(); v.riders.splice(+b.dataset.n, 1); draw(); });
     ['#i-pm', '#i-pp', '#i-pg', '#i-start'].forEach(s => $(s).onchange = () => { read(); draw(); });
     $('#i-cancel').onclick = () => { closeSheet(); renderMoney(); };
@@ -295,7 +342,7 @@ function editIns(src) {
     $('#i-save').onclick = () => {
       read();
       if (!v.name) return $('#i-err').textContent = '請寫保單名字';
-      v.riders = v.riders.filter(r => r.name || r.premium);
+      v.riders = v.riders.filter(r => r.name || r.premium); delete v.reb.custom; if (!v.reb.pct) v.reb = { pct: '', mode: v.reb.mode || 'before' };
       const ins = src || { id: uid() };
       Object.assign(ins, v);
       // 保險活動的點數：勾了「已存入」就在航空點數記一筆（改了點數或航空公司會跟著更新）
