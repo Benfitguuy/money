@@ -2332,10 +2332,19 @@ function openAlloc(back) {
 // ====================================================================
 // v3.21（2026-12-01，Sarah）信用卡繳款：繳費金額（先填好現在欠的全部）＋扣款帳戶 → 記一筆轉帳（扣款帳戶 → 這張卡，日期今天）
 // ====================================================================
+// v3.41（2026-12-10，Sarah）繳款時自動存入上一期的預估里程（方案有選航空點數的才算；已存過的那期不重複）
+function payRebates(a) {
+  if (!(a.plans || []).some(p => p.kind === 'miles' && progOf(p.prog))) return [];
+  const [s0] = cardPeriod(a), r = cardRebate(a, cardPeriod(a, addDays(s0, -1)));
+  return r.lines.filter(l => l.p.kind === 'miles' && progOf(l.p.prog) && Math.floor(l.v) > 0)
+    .map(l => ({ p: l.p, v: Math.floor(l.v), note: `${r.e.slice(5).replace('-', '/')} 期 ${l.p.name}`, s: r.s, e: r.e }))
+    .filter(z => !(a.rebates || []).some(g => g.note === z.note));
+}
 function openPay(a, back) {
   const c = a.cur || HOME, debt = rC(Math.max(0, -acctBalance(a)), c);
   const opts = db.accounts.filter(z => z.type !== 'credit' && (z.cur || HOME) === c);
   const pf = opts.some(z => z.id === a.payFrom) ? a.payFrom : '';
+  const auto = payRebates(a);   // v3.41
   openSheet(`<div class="shead"><button class="txt" id="py-back">‹ 返回</button><b>💳 繳款・${esc(a.name)}</b><span style="width:52px"></span></div>
     <p class="hint">現在欠款：${moneyC(-debt, c)}</p>
     <label>繳費金額</label>
@@ -2345,6 +2354,7 @@ function openPay(a, back) {
     <p class="hint">選一次就會記住，下次不用再選。</p>`
       : `<p class="empty">還沒有${curInfo(c).name}的銀行或現金帳戶。先到「帳戶」新增一個，才能繳款。</p>`}
     <p class="hint">會記成一筆「轉帳」（日期今天），不算支出。</p>
+    ${auto.length ? `<div class="card" style="margin-top:10px"><b>✈️ 同時自動存入回饋</b>${auto.map(z => `<div class="pline"><span>${esc(progOf(z.p.prog).airline)}<small>${mdFmt(z.s)}–${mdFmt(z.e)} 那期・${esc(z.p.name)}</small></span><b class="pos">+${num1(z.v)} 點</b></div>`).join('')}<p class="hint" style="margin-bottom:0">預估值；之後可在卡片頁「回饋紀錄」修改。</p></div>` : ''}
     <p class="err" id="py-err"></p>
     <div class="btns"><button class="primary" id="py-ok"${opts.length ? '' : ' disabled'}>確定繳款</button></div>`);
   $('#py-back').onclick = back || closeSheet;
@@ -2354,7 +2364,10 @@ function openPay(a, back) {
     if (!from) return $('#py-err').textContent = '請選扣款帳戶';
     db.expenses.push({ id: uid(), t: Date.now(), by: getMe(), type: 'transfer', amount: amt, cat: 'transfer', sub: '', acct: from, toAcct: a.id, plan: '', date: ymd(new Date()), merchant: '', note: '' });
     a.payFrom = from;
-    save(); toast('已繳款'); (back || closeSheet)();
+    const td = ymd(new Date()); a.rebates = a.rebates || [];
+    auto.forEach(z => { const reb = { id: uid(), kind: 'miles', value: z.v, date: td, note: z.note, tx: '', prog: z.p.prog, auto: 'pay' };
+      syncPointLog(['reb', reb.id], z.v, z.p.prog, { date: td, src: 'card', note: z.note }); a.rebates.push(reb); });
+    save(); toast(auto.length ? '已繳款，回饋已存入點數' : '已繳款'); (back || closeSheet)();
   };
 }
 
