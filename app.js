@@ -238,7 +238,8 @@ function renderMoney() {
       h += `<div class="sec acc-sec"><span>${icon} ${name}</span><span>${money(sub)}</span></div>` +
         as.map(a => {
           const b = acctBalance(a);
-          const extra = k === 'credit' && (a.plans || []).length ? (() => { const r = cardRebate(a); return `・本期預估回饋 ${rebateText(r.cash, r.miles)}`; })() : '';
+          const due = k === 'credit' ? (() => { const n = nextDue(a); return n ? `・繳款日 ${mdFmt(n.due)}` : ''; })() : '';   // v3.37.3
+          const extra = due + (k === 'credit' && (a.plans || []).length ? (() => { const r = cardRebate(a); return `<br>本期預估回饋 ${rebateText(r.cash, r.miles)}`; })() : '');
           return `<button class="arow" data-id="${a.id}"><span class="xt">${esc(a.name)}<small>${name}${a.last4 ? `（${esc(a.last4)}）` : ''}${extra}</small></span>
           <b class="${b < 0 ? 'neg' : ''}">${moneyC(b, a.cur)}${a.cur && a.cur !== HOME ? `<small class="tot">≈ ${money(acctHome(a))}</small>` : ''}</b><span class="chev">›</span></button>`; }).join('');
     }
