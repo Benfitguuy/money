@@ -134,6 +134,11 @@ function nextDue(a, from = ymd(new Date())) {      // 今天（含）以後最�
   return null;
 }
 const mdFmt = s => { const d = parseYmd(s); return `${d.getMonth() + 1}/${d.getDate()}`; };
+function paidSince(a, n) {   // v3.37.2 這一期結算之後繳了多少（轉帳進這張卡）
+  let from = n.s; if (!from) { const d = parseYmd(n.due); from = ymd(new Date(d.getFullYear(), d.getMonth() - 1, d.getDate())); }
+  const today = ymd(new Date()), L = db.expenses.filter(x => x.type === 'transfer' && x.toAcct === a.id && x.date > from && x.date <= today);
+  return { amt: Math.round(L.reduce((t, x) => t + (+(x.toAmt || x.amount) || 0), 0) * 100) / 100, last: L.reduce((m, x) => x.date > m ? x.date : m, '') };
+}
 
 function planValue(p, amount) {
   if (p.kind === 'cash') return amount * (p.rate || 0) / 100;
@@ -413,7 +418,7 @@ function openCard(a) {
       <div class="mbal"><span>本期消費（${fmt(r.s)}–${fmt(r.e)}${a.statementDay ? '' : '，沒設結算日先用整個月'}）</span><b>${money(r.spend)}</b></div>
       <p class="hint">${r.n} 筆</p>
       ${(() => { const n = nextDue(a); if (!n) return '<p class="hint">還沒設繳費日（按右上角「編輯」）。</p>'; const left = Math.round((parseYmd(n.due) - parseYmd(ymd(new Date()))) / 864e5);
-        return `<div class="mbal"><span>下次繳費${n.s ? `（${mdFmt(n.s)} 結算那期）` : ''}</span><b class="${left <= 3 ? 'neg' : ''}">${mdFmt(n.due)}・${left ? `還有 ${left} 天` : '今天'}</b></div>`; })()}</div>
+        const pd = paidSince(a, n); return `<div class="mbal"><span>下次繳費${n.s ? `（${mdFmt(n.s)} 結算那期）` : ''}</span>${pd.amt > 0 ? `<b class="pos">✅ 已繳</b>` : `<b class="${left <= 3 ? 'neg' : ''}">${mdFmt(n.due)}・${left ? `還有 ${left} 天` : '今天'}</b>`}</div>${pd.amt > 0 ? `<p class="hint">${mdFmt(pd.last)} 繳了 ${money(pd.amt)}（繳費日 ${mdFmt(n.due)}）</p>` : ''}`; })()}</div>
     <div class="btns" style="margin:0 0 12px"><button id="k-pay">💳 繳款</button><button id="k-recon">🧾 對帳</button></div>
     <div class="card">
       <div class="mbal" style="border:0;margin:0;padding:0"><span>本期預估回饋</span><b class="pos">${rebateText(r.cash, r.miles)}</b></div>
