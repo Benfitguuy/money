@@ -356,7 +356,7 @@ function editAccount(a, back, draft) {
     $('#a-fdbox').hidden = pm !== 'free'; $('#a-pdbox').hidden = pm !== 'day';
     const t = tmpAcc(), n = nextDue(t);
     $('#a-due').innerHTML = pm === 'free' && !t.statementDay ? '要先填結算日，才算得出繳費日。'
-      : n ? `${n.s ? `${mdFmt(n.s)} 結算 → ` : ''}<b>${mdFmt(n.due)} 前要繳</b>。行事曆那天會有「💳 繳費」提醒。` : '';
+      : n ? `${n.s ? `${mdFmt(n.s)} 結算 → ` : ''}<b>${mdFmt(n.due)} 前要繳</b>。` : '';
   };
   const paint = () => {
     $('#a-bal-l').textContent = type === 'credit' ? '現在欠多少（未繳的卡費）' : '現在有多少錢';
