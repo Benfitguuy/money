@@ -1494,6 +1494,7 @@ function openRecon(a, back) {
   const mA = n => moneyC(n, a.cur);
   const today = ymd(new Date());
   let actual = '';
+  const cc = a.type === 'credit', sg = n => cc ? -n : n;   // v3.41.2 信用卡：畫面上欠款用正數
   let tick = null;
   const draw = () => {
     const rows = db.expenses.filter(x => x.date <= today && fxOn(x, a.id) !== 0).sort((p, q) => p.date < q.date ? 1 : p.date > q.date ? -1 : (q.t || 0) - (p.t || 0));
@@ -1501,16 +1502,16 @@ function openRecon(a, back) {
     if (!tick) tick = new Set(pend.map(x => x.id));
     const base = r2((a.init || 0) + sumOf(rows.filter(x => x.rc), x => fxOn(x, a.id)));
     const cur = r2(base + sumOf(pend.filter(x => tick.has(x.id)), x => fxOn(x, a.id)));
-    const act = parseFloat(actual), has = !isNaN(act), diff = has ? r2(act - cur) : 0;
+    const act0 = parseFloat(actual), act = isNaN(act0) ? NaN : sg(act0), has = !isNaN(act), diff = has ? r2(act - cur) : 0;
     openSheet(`<div class="shead"><button class="txt" id="rc-back">‹ 返回</button><b>🧾 對帳・${esc(a.name)}</b><span></span></div>
-      <p class="hint">打開網銀或信用卡帳單，把上面的餘額打進來${a.type === 'credit' ? '（信用卡欠款打負數，例如 -520）' : ''}。下面有勾的是帳單上也有的紀錄；差額變成 0 就能完成對帳，打勾的會鎖住。</p>
-      ${a.rcDate ? `<p class="hint">上次對帳：${a.rcDate}・${mA(a.rcBal || 0)}</p>` : ''}
-      <label>銀行／卡片上的實際餘額</label><input id="rc-act" type="number" ${amtAttrs()} value="${actual}" placeholder="${mA(acctBalance(a))}" class="big">
-      <div class="card"><div class="mbal" style="border:0;margin:0;padding:0"><span>App 算的餘額（全部）</span><b>${mA(acctBalance(a))}</b></div>
-        <div class="mbal"><span>有勾的算起來</span><b>${mA(cur)}</b></div>
-        <div class="mbal"><span>差額</span><b class="${has && diff === 0 ? 'pos' : has ? 'neg' : 'muted'}">${has ? (diff === 0 ? '0 ✓ 對上了' : (diff > 0 ? '+' : '') + mA(diff)) : '先打實際餘額'}</b></div></div>
+      <p class="hint">打開網銀或信用卡帳單，${cc ? '把帳單上「欠多少錢」直接打進來（打正數就好，例如 520）' : '把上面的餘額打進來'}。下面有勾的是帳單上也有的紀錄；差額變成 0 就能完成對帳，打勾的會鎖住。</p>
+      ${a.rcDate ? `<p class="hint">上次對帳：${a.rcDate}・${cc ? '欠款 ' : ''}${mA(sg(a.rcBal || 0))}</p>` : ''}
+      <label>${cc ? '帳單上的欠款' : '銀行／卡片上的實際餘額'}</label><input id="rc-act" type="number" ${amtAttrs()} value="${actual}" placeholder="${mA(sg(acctBalance(a)))}" class="big">
+      <div class="card"><div class="mbal" style="border:0;margin:0;padding:0"><span>App 算的${cc ? '欠款' : '餘額'}（全部）</span><b>${mA(sg(acctBalance(a)))}</b></div>
+        <div class="mbal"><span>有勾的算起來</span><b>${mA(sg(cur))}</b></div>
+        <div class="mbal"><span>差額</span><b class="${has && diff === 0 ? 'pos' : has ? 'neg' : 'muted'}">${has ? (diff === 0 ? '0 ✓ 對上了' : (sg(diff) > 0 ? '+' : '') + mA(sg(diff))) : (cc ? '先打帳單上的欠款' : '先打實際餘額')}</b></div></div>
       <div class="btns"><button class="primary" id="rc-ok"${has && diff === 0 ? '' : ' disabled'}>✓ 完成對帳（鎖住 ${pend.filter(x => tick.has(x.id)).length} 筆）</button>
-        ${has && diff !== 0 ? `<button id="rc-fix">補一筆差額 ${(diff > 0 ? '+' : '') + mA(diff)}（餘額校正）</button>` : ''}</div>
+        ${has && diff !== 0 ? `<button id="rc-fix">補一筆差額 ${(sg(diff) > 0 ? '+' : '') + mA(sg(diff))}（餘額校正）</button>` : ''}</div>
       <div class="sec acc-sec"><span>還沒對帳的（${pend.length} 筆）</span><button class="txt strong" id="rc-all">${pend.every(x => tick.has(x.id)) ? '全部取消' : '全部勾'}</button></div>
       ${pend.length ? `<div class="list">${pend.map(x => { const v = fxOn(x, a.id); return `<label class="lrow rcrow"><input type="checkbox" data-id="${x.id}"${tick.has(x.id) ? ' checked' : ''}><span class="lv big">${esc(txType(x) === 'debt' ? debtTitle(x) : x.note || x.merchant || (txType(x) === 'transfer' ? '轉帳' : txType(x) === 'adjust' ? '餘額校正' : catInfo(x.cat).name))}<small>${x.date}${x.inst ? `・分期 ${x.inst.k}/${x.inst.n}` : ''}</small></span><b class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}${mA(v)}</b></label>`; }).join('')}</div>` : '<p class="empty">全部都對帳過了</p>'}
       ${rows.length > pend.length ? `<p class="hint">已經對帳鎖住的有 ${rows.length - pend.length} 筆（要改的話打開那筆按「解除鎖定」）。</p>` : ''}`);
